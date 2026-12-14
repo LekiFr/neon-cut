@@ -129,3 +129,6 @@ pre{white-space:pre-wrap;background:#05050a;border:1px solid var(--line);border-
 .short{display:flex;flex-direction:column;gap:4px}.short video{width:100%;aspect-ratio:9/16;background:#000;border-radius:8px}
 #fbText{width:100%;box-sizing:border-box;resize:vertical;margin-bottom:10px}
 .fb{border-top:1px solid var(--line);padding:8px 0;font-size:13px}.fb b{margin-right:8px}
+.talk{max-height:420px;overflow:auto;margin-top:8px}
+.tk{border-top:1px solid var(--line);padding:8px 4px;font-size:13px;cursor:pointer}.tk:hover{background:var(--bg2)}
+.tk i{font-style:normal;color:var(--lo);font-size:11px;letter-spacing:.04em}.tk.unresolved b{color:var(--bad)}

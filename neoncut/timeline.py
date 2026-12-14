@@ -9,6 +9,7 @@ import numpy as np
 from pathlib import Path
 
 from creative.producer import Producer
+from creative.protocol import OP_CZ, mmss
 
 from . import assets, learn, media, sound
 from .config import FPS
@@ -38,7 +39,7 @@ class Editor:
         self.looks = []                                 # whole-frame looks over time (WASTED = black & white)
         L = learn.load()                                # what the user taught (Střižna edits, written feedback)
         learned = dict(L, **{k: learn.bad(L, k) for k in ("meme_bad", "sfx_bad", "music_bad")})
-        self.pr = Producer(style, opts, learned, FPS)
+        self.pr = Producer(style, opts, learned, FPS, project.id)
         self.pr.work_on(self)
 
     # ------------------------------------------------------------------ helpers
@@ -172,10 +173,119 @@ class Editor:
     def next_speech(self, t):
         """Output time when the player starts talking again after t."""
         if not hasattr(self, "_speech"):
-            self._speech = sorted(self.t_out(c, w["s"]) for c in self.clips if c["kind"] not in ("card", "hook")
-                                  for w in c["words"] if c["src_in"] <= w["s"] < c["src_out"])
+            ws = [(self.t_out(c, w["s"]), self.t_out(c, w["e"])) for c in self.clips if c["kind"] not in ("card", "hook")
+                  for w in c["words"] if c["src_in"] <= w["s"] < c["src_out"]]
+            self._speech = sorted(a for a, _ in ws)
+            self._speech_end = {a: b for a, b in ws}
         i = bisect.bisect_right(self._speech, t + 0.25)
         return self._speech[i] if i < len(self._speech) else t + 99
+
+    # ------------------------------------------------------------------ checking and doing the producer's decisions
+    def _clip(self, cid):
+        if getattr(self, "_clips_n", None) != len(self.clips):
+            self._clips_by, self._clips_n = {c["id"]: c for c in self.clips}, len(self.clips)
+        return self._clips_by.get(cid)
+
+    def _blocker(self, t, dur):
+        """What is already in [t, t + dur] (same rule as busy()): (title, its end) or None."""
+        for o in self.overlays:
+            if not (t + dur + 0.3 < o["t0"] or t > o["t1"] + 0.3):
+                return o.get("title") or o["kind"], o["t1"] + 0.3
+        for x in self.looks:
+            if not (t + dur < x["t0"] or t > x["t1"]):
+                return "efekt " + x["type"], x["t1"]
+        return None
+
+    def _quiet_from(self, t, need):
+        """First moment from t on with `need` seconds before the player talks again (or None within 3 s)."""
+        self.next_speech(t)
+        ends, until = self._speech_end, t + 3.0
+        while t < until:
+            nxt = self.next_speech(t)
+            if nxt - t >= need:
+                return round(t + 0.001, 3)
+            t = ends.get(nxt, nxt) + 0.05
+        return None
+
+    def check(self, dec):
+        """Can the decision be done as the producer wants it? A report in the protocol's form."""
+        op, a = dec["op"], dec.get("asset") or {}
+        total = self.frames / FPS
+        no = lambda code, detail, **sug: {"decision": dec["id"], "rev": dec["rev"], "ok": False, "code": code,
+                                          "detail": detail, "suggest": sug}
+        if not (0 <= dec["t0"] < total) or dec["t1"] <= dec["t0"]:
+            return no("bad_time", f"Čas {mmss(dec['t0'])}–{mmss(dec['t1'])} je mimo video (0:00–{mmss(total)}).")
+        if op == "sfx":
+            if not a.get("path") or not Path(a["path"]).is_file():
+                return no("asset_missing", f"Zvuk {a.get('title') or '?'} není na disku.")
+            return {"decision": dec["id"], "rev": dec["rev"], "ok": True, "fit": {"t0": dec["t0"]}}
+        if op == "music":
+            if not Path(a["path"]).is_file():
+                return no("asset_missing", f"Skladba {a['title']} není na disku.")
+            return {"decision": dec["id"], "rev": dec["rev"], "ok": True, "fit": {"t0": dec["t0"], "t1": dec["t1"]}}
+        c = self._clip(dec.get("clip"))
+        if c is None:
+            return no("impossible", "Záběr, ke kterému to patří, ve střihu není.")
+        want = dec.get("dur") or dec["t1"] - dec["t0"]
+        w = self.window(c, max(c["start"] / FPS, dec["t0"]), want, dec.get("min_dur"))   # t0 rounded: as the old code
+        if w is None:
+            return no("bad_time", f"Příběh končí dřív, než by {OP_CZ.get(op, op)} stihl aspoň {dec.get('min_dur') or want:.1f} s.")
+        s, dur = w
+        b = self._blocker(s, dur)
+        if b:
+            return no("overlap", f"V {mmss(s)} je už {b[0]} (do {mmss(b[1])}).", t0=round(b[1] + 0.001, 3))
+        if op == "vmeme":
+            nxt = self.next_speech(s)
+            if nxt - s < dec.get("need_quiet", 0):
+                q = self._quiet_from(s, dec["need_quiet"])
+                return no("speech_overlap", f"Hráč znovu mluví v {mmss(nxt)} – zvuk memu by ho překryl. "
+                          + (f"Pauza {dec['need_quiet']:.1f} s je až od {mmss(q)}." if q else "Do 3 s není pauza."),
+                          **({"t0": q} if q else {}))
+            if not Path(a["path"]).is_file():
+                return no("asset_missing", f"Video meme {a['title']} není na disku.")
+            got = a
+        elif op == "meme":
+            got = self.meme(a["id"])
+            if not got or got["title"] in a.get("avoid", ()):
+                return no("asset_missing", f"Meme {a['id']} " + ("je zakázaný z tvých úprav." if got else "nejde najít ani stáhnout."))
+        elif op == "person":
+            got = self.skin(a["skin"]) if a.get("skin") else self.person(a["term"])
+            if not got:
+                return no("asset_missing", f"Obrázek {a['title']} nejde najít ani stáhnout.")
+        else:
+            if a.get("path") and not Path(a["path"]).is_file():
+                return no("asset_missing", f"Zvuk efektu {a['title']} není na disku.")
+            got = a
+        ok = "Potvrzuji, proveditelné." + (f" Zkracuji na {dur:.1f} s – dál už je jiný příběh." if dur < want - 1e-6 else "")
+        return {"decision": dec["id"], "rev": dec["rev"], "ok": True, "detail": ok,
+                "fit": {"t0": s, "t1": s + dur, "dur": dur, "asset": got}}
+
+    def apply(self, dec):
+        """Does an agreed decision. Returns the asset used."""
+        op, f = dec["op"], dec["fit"]
+        s, a = f["t0"], f.get("asset") or dec.get("asset")
+        if op in ("meme", "person"):
+            self.overlays.append({"kind": op, "path": a["path"], "t0": round(s, 3), "t1": round(f["t1"], 3), "title": a["title"]})
+            if a.get("credit"):
+                self.credits.append(a["credit"])
+        elif op == "vmeme":
+            dur = f["dur"]
+            self.overlays.append({"kind": "vmeme", "path": a["path"], "t0": round(s, 3), "t1": round(s + dur, 3),
+                                  "title": a["title"], "dur": dur, "off": a["off"]})
+            self.sfx.append({"kind": "vmeme", "t": round(s, 3), "gain": dec["volume_db"], "why": a["title"], "prio": 5,
+                             "path": a["path"], "name": a["name"], "dur": min(dur, dec["sound_s"]), "off": a["off"]})
+        elif op == "fxmeme":
+            dr, c = dec["draw"], self._clip(dec["clip"])
+            for x in dr.get("looks", []):
+                self.looks.append({"type": x["type"], "t0": round(s + x["a"], 3), "t1": round(s + x["b"], 3)})
+            for x in dr.get("text", []):
+                self.text.append({"s": s + x["a"], "e": s + x["b"], "text": x["text"], "style": x["style"]})
+            if dr.get("punch"):
+                rel = (s - c["start"] / FPS) * c["speed"]
+                c["motion"].setdefault("punch", []).append({"t": round(rel, 3), **dr["punch"]})
+            if dr.get("sfx"):
+                self.sfx.append(dict(dr["sfx"], t=round(s, 3)))
+        return a
 
     def busy(self, t, dur):
         return any(not (t + dur + 0.3 < o["t0"] or t > o["t1"] + 0.3) for o in self.overlays) or \

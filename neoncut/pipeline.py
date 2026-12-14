@@ -1,4 +1,5 @@
 """Stages: analyze (transcript, sound, stories) → edit (timeline, mix, render, QC, YouTube text) → export."""
+import json
 import shutil
 import time
 from pathlib import Path
@@ -7,6 +8,8 @@ from . import reference, layout, learn, ai, asr, assets, download, media, shorts
 from .config import FPS, STYLES, VIDEO_EXT
 from .mix import mix
 from .render import render
+from creative.protocol import mmss
+
 from .timeline import Editor
 
 
@@ -166,7 +169,14 @@ def edit(p, preview=False, manual=False):
         media.thumbnail(cam_take["path"], cam_take["duration"] * 0.4, str(p.dir / "frame.jpg"), 1600)
     ed = Editor(p, o, sty, st["takes"], st["units"], st["stories"], snd, st["assets"])
     tl = ed.run(hook)
-    p.set(timeline=tl, timeline_auto=None, manual=0)   # a new automatic cut replaces the Střižna changes
+    talk = ed.pr.talk.summary()                    # how the producer and the editor agreed (whole record for diagnosis)
+    (p.dir / "dialog.json").write_text(json.dumps({"summary": talk, "items": ed.pr.talk.items}, ensure_ascii=False),
+                                       encoding="utf-8")
+    p.log(f"Producent a střihač: {talk['proposals']} rozhodnutí, {talk['revised']} upraveno, {talk['dropped']} vypuštěno, "
+          f"{talk['unresolved']} nevyřešeno ({talk['seconds']} s).")
+    for x in talk["problems"]:
+        p.log(f"Nevyřešeno v {mmss(x['t'])} ({x['op']}): {x['problem']} – nechal jsem to bez efektu.", "warn")
+    p.set(timeline=tl, timeline_auto=None, manual=0, dialog=talk)   # a new automatic cut replaces the Střižna changes
     p.save()
     _render(p, tl, preview)
 
@@ -183,7 +193,9 @@ def _render(p, tl, preview):
     mix(tl, st["takes"], work / "mix.f32", p)
     enc = media.encoder(o["encoder"])
     res = "2560×1440" if int(o.get("res", 1080)) == 1440 else "1920×1080"
-    p.log(f"Render {'náhledu 960×540' if preview else res + ' 30 fps'} přes {'Intel Quick Sync' if enc == 'qsv' else 'x264'}…")
+    how = f"x264 CBR {str(o['bitrate'])[:-3]} kbit/s" if not preview and str(o.get("bitrate")).endswith("cbr") \
+        else "Intel Quick Sync" if enc == "qsv" else "x264"      # CBR is always x264 (media.video_args)
+    p.log(f"Render {'náhledu 960×540' if preview else res + ' 30 fps'} přes {how}…")
     out = p.dir / ("preview.mp4" if preview else "neon_cut.mp4")
     render(tl, st["takes"], o, st["assets"], work, work / "mix.f32", out, p, preview)
     (work / "mix.f32").unlink(missing_ok=True)

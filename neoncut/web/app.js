@@ -326,6 +326,26 @@ function renderReview() {
   $("#fbList").innerHTML = (P.feedback || []).slice().reverse().map(f => `<div class="fb"><b class="${f.verdict === "ok" ? "ok" : "bad"}">${f.verdict === "ok" ? "✓ OK" : "✗ učit"}</b>
     <span class="muted small">${new Date(f.at * 1000).toLocaleString("cs")} · ${f.video === "preview" ? "náhled" : "finál"}</span>${f.text ? `<div>${esc(f.text).replace(/\n/g, "<br>")}</div>` : ""}${f.learned ? `<div class="muted small">Naučeno: ${f.learned.length ? esc(f.learned.join(" · ")) : "nic – napiš čas (10:50) a co: mem / zvuk / hudba / tempo"}</div>` : ""}</div>`).join("");
   drawTimeline();
+  renderTalk();
+}
+let talkFor = null;
+async function renderTalk() {
+  const s = P.dialog;
+  if (!s) { $("#talkSum").innerHTML = '<span class="muted small">Zatím žádná spolupráce – vznikne při dalším „Náhled / Stříhat znovu“.</span>'; $("#talkList").innerHTML = ""; return; }
+  $("#talkSum").innerHTML = `<div class="small">${s.proposals} rozhodnutí · ${s.ok} schváleno hned · ${s.revised} upraveno · ${s.dropped} vypuštěno · `
+    + `<b class="${s.unresolved ? "bad" : "ok"}">${s.unresolved} nevyřešeno</b></div>`;
+  const key = PID + ":" + (P.rendered || 0) + ":" + s.proposals;
+  if (talkFor === key) return;
+  talkFor = key;
+  let d;
+  try { d = await (await fetch(`/files/${PID}/dialog.json?v=${Math.round(P.rendered || 0)}`)).json(); } catch (e) { return; }
+  const who = {"producent": "PRODUCENT", "střihač": "STŘIHAČ"};
+  const xs = d.items.filter(x => x.revisions || x.status !== "done")
+    .sort((a, b) => (b.status === "unresolved") - (a.status === "unresolved") || a.t - b.t).slice(0, 200);
+  $("#talkList").innerHTML = xs.length ? xs.map(x => `<div class="tk ${x.status}" onclick="$('#video').currentTime=${x.t}">
+    <b>${fmt(x.t)}</b> <span class="muted small">${{done: "upraveno", dropped: "vypuštěno", unresolved: "NEVYŘEŠENO"}[x.status]}</span>
+    ${x.talk.map(([w, m]) => `<div><i>${who[w] || w}:</i> ${esc(m)}</div>`).join("")}</div>`).join("")
+    : '<span class="muted small">Všechno prošlo napoprvé.</span>';
 }
 async function sendFeedback(verdict) {
   const text = $("#fbText").value.trim();

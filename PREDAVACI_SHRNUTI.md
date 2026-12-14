@@ -13,6 +13,7 @@ render, mix, layout (kamera: půlka/půlka i roh), assets (asset pack, VMEMES ka
 ai (llama.cpp server, modely main/smart), shorts (clipper), thumbnail (náhledy YT), resolve (export DaVinci), download (záznam z odkazu),
 learn (učení z úprav), manual (Střižna – odebrána z UI, kód nečinný), reference (styl z YouTube referencí), server, web/ (UI).
 **Dva „lidé“:** `neoncut/` = střihač (mechanická práce, ruce), `creative/` = kreativní producent (výběr příběhů, memy, zoomy, efekty, titulky, SFX, hudba, hlasitosti). Producent nic neimportuje z neoncut; střihač mu půjčuje ruce (`timeline.Editor`: window/busy/next_speech/meme/duration…). Přesun 14. 12. ověřen: časové osy bajt po bajtu stejné jako před přesunem.
+**Spolupráce (14. 12.):** producent posílá rozhodnutí (memy, obrázky, efektové memy, SFX, hudba) jako JSON návrhy, střihač je kontroluje (`timeline.Editor.check`: čas, místo, řeč, asset) a provádí (`apply`); revize max 4, opakovaná chyba/15 s → „bez efektu“ + nevyřešeno. Protokol `creative/protocol.py`, záznam `data/projects2/<id>/dialog.json`, panel „Spolupráce mozků“ v Kontrole. Zoomy/zpomalovačky zatím mimo protokol.
 
 ## Hotové a ověřené
 - Přepis: slovenský Whisper (KInIT fine-tune) / large-v3-turbo; oprava herních slov po přepisu (airdrop, forged iron, duct tape, junk).
@@ -35,7 +36,7 @@ dekódování Quick Sync v renderu (zaseklo se), 3 souběžné rendery (+1,5 %),
 Přepis ~66 min, AI příběhy+memy ~80–90 min, finál ~50 min, náhled ~32 min. PC je blízko svého maxima.
 
 ## Projekty
-- **Zakázka (slovenské 7DTD, zákazník @Xioraxik): `20261212-174849`** – cíl 35 min, Dynamický + reference, kamera vlevo. Zákazník zaplatil 1. verzi, reklamoval náhodné SFX (10:50, 30:50) a malou kameru – opraveno, **nový finál zatím nevyrenderován**.
+- **Zakázka (slovenské 7DTD, zákazník @Xioraxik): `20261212-174849`** – Dynamický + reference, kamera vlevo. Reklamace (náhodné SFX 10:50/30:50, malá kamera) opravena, **nový finál vyrenderován 14. 12.** (`neon_cut.mp4`, 41,6 min, x264 CBR 30,1 Mbit/s, −14,2 LUFS, kamera 30 %); zaplacená 1. verze zálohována jako `neon_cut_v1_zaplacena.mp4`. Zbývá: poslat zákazníkovi.
 - `20261214-132517`, `20261214-161518` (záznam „závodíme v undergroundech…“ .mpg) – finály vznikly **pravděpodobně bez hudby/SFX/memů** (asset pack nebyl nalezen) → stříhat znovu.
 
 ## Otevřené body / další kroky
