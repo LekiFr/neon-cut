@@ -4,11 +4,12 @@ import mimetypes
 import queue
 import re
 import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import download, manual, media, pipeline
+from . import download, learn, manual, media, pipeline
 from .config import DEFAULTS, STYLES, WEB_DIR, load_settings, save_settings
 from .project import Project
 
@@ -282,6 +283,18 @@ class Handler(BaseHTTPRequestHandler):
                 if not folder:
                     return self._send(200, {"ok": False})
                 return self._send(200, {"ok": True, "path": pipeline.export(p, folder)})
+            elif act == "feedback":                        # the user's verdict on the last render
+                text = str(b.get("text") or "").strip()[:4000]
+                if b.get("verdict") not in ("ok", "learn") or not (text or b["verdict"] == "ok"):
+                    return self._send(400, {"error": "Vyber OK / Ještě učit a napiš, co bylo špatně."})
+                o = p.options()
+                e = {"at": time.time(), "verdict": b["verdict"], "text": text, "video": b.get("video") or "output",
+                     "rendered": p.state.get("rendered"), "style": o.get("style")}
+                if e["verdict"] == "learn":                # notes → what the next cut does differently
+                    e["learned"] = learn.learn_feedback(text, p.state.get("timeline"))
+                p.state.setdefault("feedback", []).append(e)
+                p.save()
+                learn.note(dict(e, project=p.id, name=p.state.get("name")))
             elif act == "rename":
                 p.state["name"] = b.get("name") or p.state["name"]
                 p.save()

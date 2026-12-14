@@ -398,27 +398,20 @@ def memes(stories, units, takes, snd, project, frames_dir, lib=None):
 
 
 def select(stories, units, opts, style, total):
-    """Pick whole stories up to the target length; mark the cold-open hook."""
+    """Which stories make the video and the cold-open hook: decided by the creative brain."""
+    from creative.stories import plan_stories
     by_id = {u["id"]: u for u in units}
-    # automatic length: a share of the material, but a 10-hour stream must not become a 2-hour video
-    target = opts["target_minutes"] * 60 if opts["target_minutes"] else min(1200.0, max(150.0, total * style["keep"]))
+    plan = plan_stories({
+        "target": opts["target_minutes"] * 60, "keep": style["keep"], "cold_open": bool(opts["cold_open"]),
+        "stories": [{k: s.get(k) for k in ("id", "kind", "s", "e", "score", "premise", "title")} | {"punch": bool(s["punch"])}
+                    for s in stories]})
+    chosen = set(plan["selected"])
     for s in stories:
-        s["selected"] = False
-        s["rank"] = s["score"] + 0.25 * bool(s.get("premise") and s["s"] < 240)
-    used = 0.0
-    for s in sorted(stories, key=lambda s: -s["rank"]):
-        d = (s["e"] - s["s"]) * 0.78                   # measured: cuts keep ~77 % of raw story time (54 → 41.6 min)
-        if s["rank"] < 0.35 or used + d > target * 1.08:
-            continue
-        s["selected"] = True
-        used += d
+        s["selected"] = s["id"] in chosen
+        s["brain"] = plan["why"].get(s["id"], "")
     for s in stories:
         _trim(s, by_id)
-    hook = None
-    if opts["cold_open"]:
-        cands = [s for s in stories if s["selected"] and s["kind"] == "talk" and s["punch"] and s["score"] >= 0.55]
-        if cands:
-            hook = max(cands, key=lambda s: s["score"])
+    hook = next((s for s in stories if s["id"] == plan["hook"]), None)
     for u in units:
         u["hook"] = False
     if hook:

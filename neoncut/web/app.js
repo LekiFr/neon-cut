@@ -268,7 +268,7 @@ function renderPaper() {
       ${s.thumb ? `<img loading="lazy" src="/files/${PID}/th_${s.id}.jpg" onclick="toggleStory('${s.id}')">` : `<div class="noimg" onclick="toggleStory('${s.id}')"></div>`}
       <div onclick="this.parentNode.classList.toggle('open')" style="cursor:pointer">
         <div class="t">${tags}${esc(s.title || (s.kind === "action" ? "Přestřelka" : "Příběh"))} <span class="muted">· ${fmt(s.s)} · ${Math.round(s.e - s.s)} s</span></div>
-        <div class="tx">${esc(s.text || s.why)}</div><div class="why">${esc(s.why || "")}</div></div>
+        <div class="tx">${esc(s.text || s.why)}</div><div class="why">${esc(s.why || "")}${s.brain ? ` <b>🧠 ${esc(s.brain)}</b>` : ""}</div></div>
       <div><div class="score"><i style="width:${Math.max(4, Math.min(100, s.score * 100))}%"></i></div><div class="muted small">skóre ${Math.round(s.score * 100)}</div></div>
       <div class="units">${us.map(u => `<div class="unit ${u.selected ? "" : "off"}" onclick="toggleUnit('${u.id}')"><span class="tm">${fmt(u.s)}</span>${u.hook ? "⭐ " : ""}${u.strong ? "<b>" : ""}${esc(u.text)}${u.strong ? "</b>" : ""}</div>`).join("")}</div>
     </div>`;
@@ -323,7 +323,15 @@ function renderReview() {
   $("#shorts").innerHTML = (P.shorts || []).map((c, i) => `<div class="short"><video src="/files/${PID}/${c.file}?v=${rv}" controls preload="metadata"></video>
     <b>${esc(c.title || "Klip " + (i + 1))}</b><span class="muted small">${Math.round(c.dur)} s · ze záznamu ${fmt(c.a)}</span>
     <button class="btn ghost small" onclick='navigator.clipboard.writeText(${JSON.stringify(c.caption)});toast("Popisek zkopírován")'>Kopírovat popisek</button></div>`).join("");
+  $("#fbList").innerHTML = (P.feedback || []).slice().reverse().map(f => `<div class="fb"><b class="${f.verdict === "ok" ? "ok" : "bad"}">${f.verdict === "ok" ? "✓ OK" : "✗ učit"}</b>
+    <span class="muted small">${new Date(f.at * 1000).toLocaleString("cs")} · ${f.video === "preview" ? "náhled" : "finál"}</span>${f.text ? `<div>${esc(f.text).replace(/\n/g, "<br>")}</div>` : ""}${f.learned ? `<div class="muted small">Naučeno: ${f.learned.length ? esc(f.learned.join(" · ")) : "nic – napiš čas (10:50) a co: mem / zvuk / hudba / tempo"}</div>` : ""}</div>`).join("");
   drawTimeline();
+}
+async function sendFeedback(verdict) {
+  const text = $("#fbText").value.trim();
+  if (verdict === "learn" && !text) return toast("Napiš, co bylo špatně");
+  try { P = await api(`/api/p/${PID}/feedback`, {verdict, text, video: videoWhich}); } catch (e) { return; }
+  $("#fbText").value = ""; renderReview(); const l = (P.feedback.at(-1) || {}).learned; toast(l && l.length ? "Naučeno: " + l.join(" · ") : "Uloženo");
 }
 function drawTimeline() {
   const tl = P.timeline, cv = $("#tl");

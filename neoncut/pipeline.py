@@ -3,7 +3,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import reference, layout, ai, asr, assets, download, media, shorts, sound, story, thumbnail
+from . import reference, layout, learn, ai, asr, assets, download, media, shorts, sound, story, thumbnail
 from .config import FPS, STYLES, VIDEO_EXT
 from .mix import mix
 from .render import render
@@ -21,7 +21,30 @@ def _takes(folder):
     return out
 
 
+def assets_dir(p):
+    """The project's asset pack; when it was moved (e.g. to the Desktop) the folder of the same name is found and
+    remembered. A missing pack never passes silently: the video would come out without music, sounds and memes."""
+    d = (p.state.get("assets_dir") or "").strip()
+    if not d or Path(d).is_dir():
+        return d
+    name = Path(d).name
+    home = Path.home()
+    for cand in [home / "Desktop" / name, home / name, home / "Documents" / name] + \
+            [x / name for x in (home / "Desktop").iterdir() if x.is_dir()]:
+        if cand.is_dir():
+            p.state["assets_dir"] = str(cand).replace("\\", "/")
+            p.log(f"Asset pack byl přesunut – našel jsem ho tady: {cand}")
+            return p.state["assets_dir"]
+    p.log(f"POZOR: asset pack {d} neexistuje – video bude bez hudby, zvukových efektů a memů.", "warn")
+    return d
+
+
 def style_for(p, o):
+    """The style with what the user's feedback taught on top."""
+    return learn.tuned(_base_style(p, o))
+
+
+def _base_style(p, o):
     """Style preset, or the style measured from the reference videos (cached in the project)."""
     refs = [u for u in (o.get("refs") or []) if u and u.strip()]
     if not refs:
@@ -72,7 +95,7 @@ def analyze(p):
     if not takes:
         raise RuntimeError("Ve složce nejsou žádná videa.")
     p.log(f"Footage: {len(takes)} videí, {sum(t['duration'] for t in takes) / 60:.1f} min.")
-    lib = assets.scan(st.get("assets_dir"), p.log)
+    lib = assets.scan(assets_dir(p), p.log)
     use_ai = o["local_ai"] and ai.available()
     units, stories, snd = [], [], {}
     for t in takes:
@@ -137,7 +160,7 @@ def edit(p, preview=False, manual=False):
     if own:
         ai.stop()
     if st.get("assets_dir"):                       # pick up memes / sounds added to the pack since the analysis
-        st["assets"] = assets.scan(st["assets_dir"], lambda *a: None)
+        st["assets"] = assets.scan(assets_dir(p), lambda *a: None)
     cam_take = next((t for t in st["takes"] if (t.get("layout") or {}).get("cam")), None)
     if cam_take and not (p.dir / "frame.jpg").exists():       # background of the camera editor in the app
         media.thumbnail(cam_take["path"], cam_take["duration"] * 0.4, str(p.dir / "frame.jpg"), 1600)

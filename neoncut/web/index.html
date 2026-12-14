@@ -91,6 +91,12 @@
           <div class="seg small" id="which"></div></div>
         <canvas id="tl" height="150"></canvas>
         <div class="legend" id="legend"></div>
+        <div class="panel"><h3>Zpětná vazba k renderu</h3>
+          <p class="muted small">Napiš, kde jaká byla chyba (čas videa + co), a jestli je to OK, nebo se program musí ještě učit.</p>
+          <textarea id="fbText" rows="5" placeholder="např. 10:50 náhodný zvuk, nesedí k ničemu&#10;30:50 mem moc pozdě&#10;tempo v 1. půlce pomalé"></textarea>
+          <div class="row"><button class="btn" onclick="sendFeedback('ok')">✓ Je to OK</button>
+            <button class="btn primary" onclick="sendFeedback('learn')">✗ Ještě učit</button></div>
+          <div id="fbList"></div></div>
       </div>
       <div>
         <div class="panel"><h3>Styl a efekty</h3><div class="opts" data-scope="review"></div>

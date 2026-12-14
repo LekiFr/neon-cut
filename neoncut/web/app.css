@@ -21,8 +21,8 @@ h3{margin:0 0 12px;font-size:13px;text-transform:uppercase;letter-spacing:.12em;
 .row.end{justify-content:flex-end;margin-top:20px}
 .new{margin:26px 0}
 .new input{flex:1;max-width:520px}
-input,select{background:var(--bg2);border:1px solid var(--line);color:var(--hi);border-radius:9px;padding:10px 12px;font:inherit;outline:none}
-input:focus,select:focus{border-color:var(--violet);box-shadow:0 0 0 3px rgba(139,92,255,.2)}
+input,select,textarea{background:var(--bg2);border:1px solid var(--line);color:var(--hi);border-radius:9px;padding:10px 12px;font:inherit;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--violet);box-shadow:0 0 0 3px rgba(139,92,255,.2)}
 .panel input{flex:1;min-width:200px}
 label{display:block;color:var(--lo);font-size:12px;margin:14px 0 6px}
 .btn{background:var(--card);border:1px solid var(--line);color:var(--hi);border-radius:9px;padding:9px 14px;cursor:pointer;font:600 13px/1 inherit;transition:.15s}
@@ -127,3 +127,5 @@ pre{white-space:pre-wrap;background:#05050a;border:1px solid var(--line);border-
 .thumbs img{width:100%;border-radius:8px;border:1px solid var(--line);display:block}.thumbs span{font-size:11px;color:var(--lo)}
 .shortsgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
 .short{display:flex;flex-direction:column;gap:4px}.short video{width:100%;aspect-ratio:9/16;background:#000;border-radius:8px}
+#fbText{width:100%;box-sizing:border-box;resize:vertical;margin-bottom:10px}
+.fb{border-top:1px solid var(--line);padding:8px 0;font-size:13px}.fb b{margin-right:8px}
