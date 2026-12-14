@@ -1,0 +1,149 @@
+"""Project state on disk + live event stream (Server-Sent Events) + background job runner."""
+import json
+import queue
+import threading
+import time
+import traceback
+from datetime import datetime
+from pathlib import Path
+
+from .config import PROJECTS_DIR, load_settings
+
+_open = {}
+
+
+def _awake(on):
+    """Windows must not sleep in the middle of a 30-minute render (per-thread flag, cleared at the end)."""
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000001 if on else 0x80000000)
+    except (AttributeError, OSError):
+        pass
+_lock = threading.Lock()
+
+
+class Project:
+    def __init__(self, pid=None, name="Nový střih"):
+        self.id = pid or datetime.now().strftime("%Y%m%d-%H%M%S")
+        self.dir = PROJECTS_DIR / self.id
+        self.dir.mkdir(parents=True, exist_ok=True)
+        f = self.dir / "project.json"
+        if f.exists():
+            self.state = json.loads(f.read_text(encoding="utf-8"))
+        else:
+            self.state = {"id": self.id, "name": name, "created": time.time(), "stage": "new", "status": "idle",
+                          "footage_dir": "", "assets_dir": "", "options": {}, "log": []}
+        self.subs = []
+        self.stop = False
+        self.thread = None
+        self._last_save = 0.0
+
+    # ---------------------------------------------------------------- persistence
+    @classmethod
+    def get(cls, pid):
+        with _lock:
+            if pid not in _open:
+                if not (PROJECTS_DIR / pid / "project.json").exists():
+                    return None
+                _open[pid] = cls(pid)
+            return _open[pid]
+
+    @classmethod
+    def create(cls, name):
+        p = cls(name=name)
+        p.save()
+        with _lock:
+            _open[p.id] = p
+        return p
+
+    @staticmethod
+    def list_all():
+        out = []
+        for f in sorted(PROJECTS_DIR.glob("*/project.json"), reverse=True):
+            try:
+                s = json.loads(f.read_text(encoding="utf-8"))
+                out.append({k: s.get(k) for k in ("id", "name", "created", "stage", "status", "output")})
+            except ValueError:
+                pass
+        return out
+
+    def save(self):
+        tmp = self.dir / "project.json.tmp"
+        tmp.write_text(json.dumps(self.state, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(self.dir / "project.json")
+        self._last_save = time.time()
+
+    def options(self):
+        s = load_settings()
+        s.update({k: v for k, v in self.state.get("options", {}).items() if v is not None})
+        return s
+
+    # ---------------------------------------------------------------- events
+    def emit(self, kind, **data):
+        ev = {"kind": kind, "t": round(time.time(), 2), **data}
+        for q in list(self.subs):
+            q.put(ev)
+        return ev
+
+    def log(self, msg, level="info"):
+        self.state["log"] = (self.state.get("log", []) + [{"t": time.time(), "msg": msg, "level": level}])[-300:]
+        self.emit("log", msg=msg, level=level)
+
+    def progress(self, stage, frac, msg=""):
+        self.state["progress"] = {"stage": stage, "frac": round(float(frac), 4), "msg": msg}
+        self.emit("progress", stage=stage, frac=round(float(frac), 4), msg=msg)
+        if self.stop:
+            raise InterruptedError()
+        if time.time() - self._last_save > 20:
+            self.save()
+
+    def set(self, **kw):
+        self.state.update(kw)
+        self.emit("state", keys=list(kw))
+
+    def subscribe(self):
+        q = queue.Queue()
+        self.subs.append(q)
+        return q
+
+    def unsubscribe(self, q):
+        if q in self.subs:
+            self.subs.remove(q)
+
+    # ---------------------------------------------------------------- jobs
+    def busy(self):
+        return self.thread is not None and self.thread.is_alive()
+
+    def run_job(self, fn):
+        if self.busy():
+            raise RuntimeError("Na projektu už něco běží.")
+        other = next((x for x in _open.values() if x is not self and x.busy()), None)
+        if other:                                       # whisper / AI / render twice at once would run out of RAM
+            raise RuntimeError(f"Právě běží projekt „{other.state.get('name', other.id)}“ – počkej, až doběhne.")
+        self.stop = False
+
+        def wrap():
+            self.set(status="running", error=None)
+            _awake(True)
+            try:
+                fn(self)
+                self.set(status="idle")
+            except InterruptedError:
+                self.set(status="stopped")
+                self.log("Zastaveno.", "warn")
+            except Exception as e:
+                self.set(status="error", error=str(e))
+                self.log(f"Chyba: {e}", "error")
+                (self.dir / "error.txt").write_text(traceback.format_exc(), encoding="utf-8")
+            finally:
+                _awake(False)
+                from . import ai              # an error / Stop mid-analysis must not leave llama-server holding GBs of RAM
+                try:
+                    ai.stop()
+                except OSError:
+                    pass
+                self.save()
+                self.emit("done")
+
+        self.thread = threading.Thread(target=wrap, daemon=True)
+        self.thread.start()

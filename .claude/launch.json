@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {"name": "neoncut-test", "runtimeExecutable": "python", "runtimeArgs": ["-m", "neoncut", "7071", "--no-browser"], "port": 7071}
+  ]
+}

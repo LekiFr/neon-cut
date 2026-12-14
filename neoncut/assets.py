@@ -1,0 +1,355 @@
+"""Asset pack scan (SFX / music / fonts), YouTube Content-ID risk of music, and pictures from the internet
+(reaction memes from Imgflip, photos of mentioned people from Wikipedia). Only names are sent online."""
+import hashlib
+import io
+import json
+import os
+import re
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+from .config import AUDIO_EXT, CACHE_DIR, FONT_EXT, IMAGE_EXT, VIDEO_EXT
+
+SFX_KINDS = {                                        # matched on whole words of the file name
+    "whoosh": r"whoosh|swoosh|swish|woosh|swipe|transition|swoosh\w*",
+    "impact": r"impact|hit|boom|punch|slam|thud|cinematic boom|bass drop|explosion",
+    "pop": r"pop|click|ding|bubble|tick|blip|notification",
+    "riser": r"riser|uplift|build ?up|tension",
+    "glitch": r"glitch|bitcrush\w*",
+    "rewind": r"rewind|reverse|tape stop|slow ?mo(tion)?",
+    "camera": r"camera|shutter",
+}
+# sounds with a voice / quote / reference: only ever used as a meme punch, never as a generic effect
+VOICE = re.compile(r"oof|bruh|here we go|headshot|gta|vine|meme|airhorn|laugh|scream|fart|sus|among|dragon ball|dbz|"
+                   r"ff7|minecraft|roblox|mlg|cena|wow|nani|omg|yeet|emotional damage|windows|xp |error sound|"
+                   r"fbi|bonk|anime|movie|tiktok|lego|mario|sonic|nope|what|says|voice|harry potter|distorted|bam bap|i believe|"
+                   r"zombies|epic meal|price is right|golf|pubg|wtf|mom get", re.I)
+# never in a video, whatever the event: painfully loud or vulgar
+BANNED = re.compile(r"ear ?rape|distorted|b.?tch|fu?ck", re.I)
+SKIP = re.compile(r"water|droplet|bell|piano|guitar|loop|music|ambience|ambient|rain", re.I)
+
+
+def sfx_kind(name):
+    n = re.sub(r"[_\-.()\[\]]+", " ", Path(name).stem.lower())
+    if VOICE.search(n):
+        return "meme"
+    if SKIP.search(n) and not re.search(r"\b(impact|whoosh|swoosh)\b", n):
+        return None
+    return next((k for k, rx in SFX_KINDS.items() if re.search(rf"\b({rx})\b", n)), None)
+
+
+# word starts (Czech folder names are stems: "akčn" = Akční); the classic royalty-free gaming tracks by name
+MOODS = {"hype": ("hype", "trap", "phonk", "edm", "drop", "epic", "action", "energy", "bass", "dubstep", "akčn", "energick",
+                  "beat", "funk", "groov", "keep it moving", "bring it", "rock", "hadouken", "break fast"),
+         "funny": ("funny", "comedy", "silly", "quirky", "cartoon", "goofy", "meme", "sneaky", "comic", "hloup", "vesel",
+                   "scheming", "marty gots", "investigat", "monkeys spinning", "pizzicato", "sugar plum", "hitman", "wacky",
+                   "doodle", "swing", "jive", "disco", "fun house", "balloon"),
+         "chill": ("chill", "lofi", "lo fi", "calm", "relax", "ambient", "soft", "piano", "klidn", "inspir", "dobrodru",
+                   "lakey", "aura", "promenade", "bright life", "podcast", "clouds", "better days"),
+         "tense": ("tense", "suspense", "dark", "horror", "thriller", "intense", "temn", "tajemn", "dramat", "legionnaire",
+                   "military", "forest"),
+         "sad": ("sad", "smut", "wistful", "lullab", "goodbye")}
+
+
+def music_mood(path):
+    """Mood from the track's folder first (the pack sorts music by mood: Akční, Temná, Sneaky…), then its name."""
+    p = Path(path)
+    for part in (p.parent.name, p.stem):
+        part = re.sub(r"[_\-\[\]().]+", " ", part.lower())
+        m = next((m for m, ks in MOODS.items() if any(re.search(r"\b" + k, part) for k in ks)), None)
+        if m:
+            return m
+    return "any"
+
+
+HIGH_RISK = re.compile(
+    r"nintendo|mario|zelda|pok[eé]mon|kirby|smash|sonic|undertale|minecraft|fortnite|halo|tetris|sims|gta|fnaf|"
+    r"\bost\b|soundtrack|official (audio|video|music)|lyrics|\bfeat\b|\bft\.|\bremix\b|spongebob|persona|"
+    r"final fantasy|street fighter|cuphead|terraria|celeste|hollow knight|\bsong\b|(^|[\\/])es_|"
+    r"animal crossing|yoshi|crash bandicoot|wii |miitomo|diddy kong|earthbound|deltarune|rude buster|kokiri|"
+    r"herb al[bp]ert|spanish flea|curb your|gumball|andy griffith|bbc|metro boomin|einaudi|skriptonit|"
+    r"dutty moonshine|crosstown traffic|instrumental|\(prod\.|tommyinnit|schlatt|sanic|mlg|banjo|donkey kong|"
+    r"kingdom hearts|undertale|toby fox|splatoon|mii |nintendo|corneria|coconut mall|rainbow road|champion cynthia|"
+    r"captain toad|blue archive|star fox|mario kart|bubble beam|day sonic|aqua star", re.I)
+LOW_RISK = re.compile(r"copyright free|no copyright|royalty free|free music|audio library|nocopyrightsounds|\bncs\b|"
+                      r"pixabay|uppbeat|kevin mac ?leod|kevin mcleod|bensound|silent partner|jeremy blake|scott buckley|"
+                      r"lakey inspired|vibe tracks|artificial music|bezpe[cč]n|bez autorsk|safe music", re.I)
+
+
+def music_risk(path):
+    low = path.lower()
+    if HIGH_RISK.search(low) and not LOW_RISK.search(low):
+        return "high"
+    return "low" if LOW_RISK.search(low) else "unknown"
+
+
+def scan(folder, log=print):
+    out = {"sfx": [], "music": [], "fonts": [], "images": [], "videos": []}
+    if not folder or not Path(folder).is_dir():
+        return out
+    for dp, _, fs in os.walk(folder):
+        for f in fs:
+            p = Path(dp) / f
+            ext, low = p.suffix.lower(), str(p).lower()
+            if ext in FONT_EXT:
+                out["fonts"].append(str(p))
+            elif ext in AUDIO_EXT:
+                size = p.stat().st_size
+                is_music = any(k in low for k in ("music", "hudba", "song", "track", "bgm", "beat")) or \
+                    (size > 1_500_000 and not re.search(r"sound effect|sfx|zvukov", low))
+                if is_music:
+                    mood = music_mood(str(p))
+                    out["music"].append({"path": str(p), "name": f, "mood": mood, "risk": music_risk(str(p))})
+                else:                                   # every short sound: event sounds search them by name
+                    out["sfx"].append({"path": str(p), "name": f, "kind": sfx_kind(f)})
+            elif ext in IMAGE_EXT:
+                out["images"].append({"path": str(p), "name": f})
+            elif ext in VIDEO_EXT and VMEME_RX.search(f):
+                out["videos"].append({"path": str(p), "name": f})
+    log(f"Asset pack: {len(out['sfx'])} zvuků, {len(out['music'])} skladeb, {len(out['images'])} obrázků, "
+        f"{len(out['videos'])} video memů, {len(out['fonts'])} fontů.")
+    return out
+
+
+# ---------------------------------------------------------------- pictures from the internet
+WEB = CACHE_DIR / "web2"
+UA = {"User-Agent": "NeonCut/2.0 (personal offline video editor)"}
+MEMES = {"surprised": "Surprised Pikachu", "fine": "This Is Fine", "sad": "Sad Pablo Escobar",
+         "harold": "Hide the Pain Harold", "monkey": "Monkey Puppet", "disaster": "Disaster Girl",
+         "rollsafe": "Roll Safe Think About It", "panik": "Panik Kalm Panik", "laughing": "Laughing Leo",
+         "cheers": "Leonardo Dicaprio Cheers", "badluck": "Bad Luck Brian", "skeleton": "Waiting Skeleton",
+         "cinema": "Absolute Cinema", "scientist": "You know, I'm something of a scientist myself",
+         "kermit": "Evil Kermit", "gus": "Gus Fring we are not the same",
+         "where": "where monkey", "megamind": "Megamind peeking", "seagull": "Inhaling Seagull",
+         "squidward": "Squidward window", "terminator": "Anime Girl Hiding from Terminator",
+         "reaper": "Grim Reaper Knocking Door", "bikefall": "Bike Fall",
+         "trophy": "This Is Where I'd Put My Trophy If I Had One", "captain": "I'm The Captain Now",
+         "pooh": "Tuxedo Winnie The Pooh", "cmon": "c'mon do something"}
+
+# video memes from the asset pack: (file name, events, longest use in s, what it says – the AI matches the meaning)
+VMEMES = [(r"spanish guy laugh", ["laugh", "noob", "fail"], 3.5, "nekontrolovatelný smích nad cizí smůlou nebo hloupostí"),
+          (r"dog laugh", ["laugh", "noob"], 3.0, "výsměch – tohle je fakt k smíchu"),
+          (r"lmfao", ["laugh", "noob"], 3.0, "hlasitý smích nad trapnou chybou"),
+          (r"he he boy", ["plan", "brag"], 2.6, "potutelný úsměv – hráč má zlý nebo chytrácký plán"),
+          (r"what meme", ["surprise", "scared"], 3.0, "nechápavé ‚cože?!‘ na úplně nečekanou věc"),
+          (r"no god", ["death", "fail", "scared"], 3.6, "zoufalé ‚ne, prosím, ne!‘ – blíží se katastrofa nebo smrt"),
+          (r"sad meme", ["death", "fail", "wait"], 3.5, "smutek po prohře, hráč je sám a nic nemá"),
+          (r"explosion meme", ["kill", "win"], 1.8, "výbuch – nepřítel epicky zničen"),
+          (r"goat", ["kill", "win", "brag"], 3.0, "hráč je nejlepší (GOAT) po skvělé akci"),
+          (r"tv error", ["death"], 2.0, "totální selhání, hra i hráč ‚spadli‘"),
+          (r"galaxy brain", ["plan"], 3.0, "‚geniální‘ nápad, který je ve skutečnosti hloupý"),
+          (r"canny", ["win", "loot", "brag"], 3.0, "čím dál lepší – hráč je spokojený se svým úspěchem"),
+          (r"ragebait", ["noob", "brag"], 3.0, "hráč schválně provokuje"),
+          (r"^tryhard", ["brag", "kill"], 3.0, "tryhard – hráč to bere až moc vážně"),
+          (r"boy confused", ["surprise", "search"], 2.5, "zmatený pohled – vůbec nechápe, co se děje"),
+          (r"eww dude", ["noob", "fail"], 2.5, "znechucení – fuj, co to bylo za hru"),
+          (r"facepalm", ["fail", "noob"], 3.0, "facepalm nad hloupou chybou"),
+          (r"laughing in car", ["laugh", "noob", "fail"], 3.0, "smích až k slzám nad cizí chybou"),
+          (r"tyler1 rage", ["death", "fail"], 3.0, "vztek po smrti nebo chybě"),
+          (r"karate chopped", ["death", "fail"], 3.0, "vztek – hráč málem rozbil stůl"),
+          (r"keyboard smash", ["death", "fail"], 2.5, "vztek – rozbitá klávesnice"),
+          (r"what did you say", ["surprise"], 2.5, "‚cože jsi to řekl?‘ – reakce na šílenou větu"),
+          (r"what do you mean by that", ["surprise", "plan"], 3.0, "podezřelá věta – jak to myslíš?"),
+          (r"woooo yeah baby", ["win", "kill", "loot"], 2.5, "radostné ‚jo, baby!‘ po výhře nebo killu"),
+          (r"zias yee", ["win", "kill"], 2.5, "nadšené ‚yeeeah‘ po skvělé akci"),
+          (r"relax meme", ["scared"], 2.5, "uklidni se – hráč zbytečně panikaří"),
+          (r"galifianakis laugh", ["laugh", "noob"], 3.0, "smích nad cizím neštěstím"),
+          (r"disgusted i am", ["noob", "fail"], 3.5, "hluboké zklamání z hrozné hry"),
+          (r"happy streamer", ["win", "loot"], 2.5, "upřímná radost z úspěchu"),
+          (r"man i.m dead", ["laugh"], 2.5, "umírá smíchy"),
+          (r"shrek crying", ["death", "fail", "wait"], 3.0, "pláč – smutná prohra"),
+          (r"staring meme", ["surprise", "noob"], 2.5, "nevěřícný pohled – opravdu?"),
+          (r"imposter is sus", ["plan", "search"], 3.0, "něco je podezřelé – sus"),
+          (r"weird buddy", ["noob"], 2.5, "jsi divnej, kámo")]
+# time-skip cards between distant stories
+CARDS = [(r"5 minutes later", 0), (r"2000 years later", 3600), (r"one hour later", 900), (r"many hours later", 1800),
+         (r"24 hours later", 2400), (r"several days later", 3000)]
+VMEME_RX = re.compile("|".join([v[0] for v in VMEMES] + [r for r, _ in CARDS]), re.I)
+
+
+def video_memes(lib):
+    out = []
+    for v in lib.get("videos", []):
+        for rx, evs, longest, mean in VMEMES:
+            if re.search(rx, v["name"], re.I):
+                off, dur = meme_cut(v["path"], longest)
+                out.append(dict(v, events=evs, dur=dur, off=off, mean=mean, title=Path(v["name"]).stem))
+    return out
+
+
+def meme_cut(path, longest):
+    """Where the joke of a video meme is: skip its silent lead-in, stop at the first pause after the main sound
+    (a meme that runs on into its next line, or starts with 3 s of nothing, kills the timing)."""
+    import numpy as np
+    from . import media
+    env = np.convolve(media.envelope(path), np.ones(10) / 10, "same")   # dB, 100 Hz, smoothed over 0.1 s
+    on = np.where(env > env.max() - 20)[0]
+    if not len(on):
+        return 0.0, longest
+    a = int(on[0])
+    b = min(len(env), a + int(longest * 100))
+    quiet = env < env.max() - 30
+    for i in range(a + 120, b - 35):                # at least 1.2 s of the meme, then the first 0.35 s pause
+        if quiet[i:i + 35].all():
+            b = i
+            break
+    return round(max(0.0, a / 100 - 0.05), 2), round((b - a) / 100 + 0.1, 2)
+
+
+def card(lib, gap):
+    """'5 Minutes Later' … for a jump of `gap` seconds in the recording (the bigger the jump, the bigger the joke)."""
+    best = None
+    for rx, need in CARDS:
+        v = next((v for v in lib.get("videos", []) if re.search(rx, v["name"], re.I)), None)
+        if v and gap >= need:
+            best = v
+    return best
+CROP = {"panik": (0.5, 0.0, 1.0, 1.0)}             # keep only the picture column of text-panel templates
+
+
+def _get(url, timeout=15):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+        return r.read()
+
+
+def _file(name, ext):
+    WEB.mkdir(parents=True, exist_ok=True)
+    return WEB / (hashlib.sha1(name.encode()).hexdigest()[:16] + ext)
+
+
+def online():
+    try:
+        _get("https://api.imgflip.com/get_memes", timeout=6)
+        return True
+    except OSError:
+        return False
+
+
+def meme(key, lib=None):
+    """Curated key (MEMES) or the title of any template in the asset pack."""
+    title = MEMES.get(key, key)
+    out = _file("meme_" + key, ".png")
+    local = next((i["path"] for i in (lib or {}).get("images", []) if Path(i["name"]).stem.lower() == title.lower()), None)
+    if key not in MEMES and not local:
+        return None
+    if local and not out.exists():
+        sticker(Path(local).read_bytes(), out, 720, border=0, crop=CROP.get(key))
+    if not out.exists():
+        cat = _file("imgflip", ".json")
+        if not cat.exists():
+            cat.write_text(json.dumps({m["name"].lower(): m["url"] for m in
+                                       json.loads(_get("https://api.imgflip.com/get_memes"))["data"]["memes"]}))
+        url = json.loads(cat.read_text()).get(MEMES[key].lower())
+        if not url:
+            return None
+        sticker(_get(url), out, 720, border=0, crop=CROP.get(key))
+    return {"path": str(out), "title": title, "credit": None}
+
+
+def skins():
+    """Fortnite outfit names → image (fortnite-api.com, free, no key). Cached for a week."""
+    import time
+    cat = _file("fortnite_outfits", ".json")
+    if not cat.exists() or time.time() - cat.stat().st_mtime > 7 * 86400:
+        try:
+            js = json.loads(_get("https://fortnite-api.com/v2/cosmetics/br?language=en", 60))
+            cat.write_text(json.dumps([{"n": c["name"], "img": c["images"].get("featured") or c["images"].get("icon"),
+                                        "series": bool(c.get("series"))} for c in js["data"]
+                                       if c["type"]["value"] == "outfit" and c["images"].get("icon")]), encoding="utf-8")
+        except (OSError, ValueError, KeyError):
+            if not cat.exists():
+                return []
+    return json.loads(cat.read_text(encoding="utf-8"))
+
+
+# collab skins named like things players say all the time ("the storm is coming" ≠ X-Men's Storm)
+COMMON = {"storm", "zone", "ghost", "shadow", "hunter", "guard", "legend", "rocket", "turbo", "lynx", "raven", "drift"}
+
+
+def skin_names():
+    """lowercase name → outfit. Single-word names only for collab skins (Thor, Shakira), never 'Random' or 'Bolt'."""
+    out = {}
+    for c in skins():
+        n = re.sub(r"[^\w ]", " ", c["n"].lower()).strip()
+        if len(n) >= 4 and (" " in n or c["series"]) and n not in COMMON:
+            out[n] = c
+    return out
+
+
+def skin(name):
+    c = skin_names().get(name)
+    if not c:
+        return None
+    out = _file("skin_" + name, ".png")
+    if not out.exists():
+        sticker(_get(c["img"]), out, 560, border=0)
+    return {"path": str(out), "title": c["n"], "credit": f"Fortnite skin „{c['n']}“: fortnite-api.com"}
+
+
+def person(term):
+    """Photo of a real person / character named in the video (Wikipedia, title must match the name)."""
+    term = term.strip()[:60]
+    if len([t for t in re.sub(r"[^a-z0-9 ]", "", term.lower()).split() if len(t) > 2]) < 2:
+        return None                                 # one word ("Jane") is a game character or a friend, not a celebrity
+    out = _file("person_" + term.lower(), ".png")
+    meta = out.with_suffix(".json")
+    if meta.exists():
+        return json.loads(meta.read_text(encoding="utf-8")) or None
+    info, net_error = None, False
+    for api in ("https://en.wikipedia.org/w/api.php", "https://cs.wikipedia.org/w/api.php"):
+        try:
+            js = json.loads(_get(f"{api}?action=query&generator=search&gsrsearch={urllib.parse.quote(term)}&gsrlimit=1"
+                                 "&prop=pageimages|info|description&piprop=thumbnail&pithumbsize=900&format=json&inprop=url"))
+            page = next(iter(((js.get("query") or {}).get("pages") or {}).values()), None)
+            src = page and (page.get("thumbnail") or {}).get("source")
+            want = {t for t in re.sub(r"[^a-z0-9 ]", "", term.lower()).split() if len(t) > 2}
+            have = set(re.sub(r"[^a-z0-9 ]", "", page["title"].lower()).split()) if page else set()
+            person = re.search(r"singer|rapper|actor|actress|musician|youtuber|streamer|footballer|player|athlete|personality|"
+                               r"celebrity|model|presenter|wrestler|boxer|\bdj\b|producer|"
+                               r"comedian|influencer|character|zpěva|herec|hereč|youtuber|fotbalist|postava",
+                               (page or {}).get("description", "") or "", re.I)
+            if src and len(want) >= 2 and want <= have and person:
+                sticker(_get(src), out, 560)
+                info = {"path": str(out), "title": page["title"],
+                        "credit": f"Obrázek „{page['title']}“: Wikipedia / Wikimedia Commons – {page.get('fullurl', '')}"}
+                break
+        except (OSError, ValueError, KeyError):
+            net_error = True
+            continue
+    if info or not net_error:                          # never remember a miss caused by the network
+        meta.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+    return info
+
+
+def sticker(data, out, max_side=560, border=12, crop=None):
+    """Picture → transparent PNG sticker: empty caption bands trimmed, white border, soft shadow."""
+    from PIL import Image, ImageFilter
+    im = Image.open(io.BytesIO(data)).convert("RGBA")
+    if crop:
+        w, h = im.size
+        im = im.crop((int(crop[0] * w), int(crop[1] * h), int(crop[2] * w), int(crop[3] * h)))
+    g = im.convert("L")
+    w, h = g.size
+
+    def empty(y):
+        px = [g.getpixel((x, y)) for x in range(0, w, max(1, w // 40))]
+        return max(px) - min(px) < 12 and (min(px) > 230 or max(px) < 25)
+    top, bot = 0, h
+    while top < h * 6 // 10 and empty(top):
+        top += 1
+    while bot > top + h // 4 and empty(bot - 1):
+        bot -= 1
+    im = im.crop((0, top, w, bot))
+    im.thumbnail((max_side, max_side), Image.LANCZOS)
+    if border:
+        fr = Image.new("RGBA", (im.width + 2 * border, im.height + 2 * border), (255, 255, 255, 255))
+        fr.paste(im, (border, border), im)
+        im = fr
+    pad = 28
+    canvas = Image.new("RGBA", (im.width + 2 * pad, im.height + 2 * pad), (0, 0, 0, 0))
+    sh = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    sh.paste(Image.new("RGBA", im.size, (0, 0, 0, 150)), (pad + 8, pad + 10))
+    canvas = Image.alpha_composite(canvas, sh.filter(ImageFilter.GaussianBlur(10)))
+    canvas.paste(im, (pad, pad), im)
+    canvas.save(out)

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEON CUT 3</title>
+<link rel="stylesheet" href="/web/app.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="#" onclick="goHome();return false">NEON<b>CUT</b><sup>3.0</sup></a>
+  <div id="crumb"></div>
+  <div class="sp"></div>
+  <span id="status" class="pill">připraveno</span>
+</header>
+
+<main>
+  <!-- HOME -->
+  <section id="s-home" class="screen">
+    <h1>Ze záznamu hotové video.<br><span class="grad">Jako od střihače s praxí.</span></h1>
+    <p class="sub">Přepis řeči, analýza zvuku hry, lokální AI, příběhy místo vět. Zoomy, zpomalovačky, replaye, memy, hudba – všechno offline a zdarma.</p>
+    <div class="row new">
+      <input id="newName" placeholder="Název videa (např. Fortnite nová sezóna)">
+      <button class="btn primary" onclick="newProject()">+ NOVÝ STŘIH</button>
+    </div>
+    <h2>Projekty</h2>
+    <div id="projects" class="grid3"></div>
+  </section>
+
+  <!-- SETUP -->
+  <section id="s-setup" class="screen">
+    <div class="kicker">01 · Nastavení</div>
+    <h1>Co budeme stříhat?</h1>
+    <div class="cols">
+      <div class="panel">
+        <h3>Záznam</h3>
+        <label>Video, složka s videi, nebo odkaz (Úschovna, WeTransfer, Google Drive, Dropbox, OneDrive, YouTube…)</label>
+        <div class="row"><input id="footage" placeholder="C:\Users\…\nahrávky  nebo  https://…"><button class="btn" onclick="pickInto('footage','folder')">Složka…</button><button class="btn" onclick="pickInto('footage','file')">Soubor…</button></div>
+        <label>Asset pack (zvukové efekty, hudba, fonty) – nepovinné</label>
+        <div class="row"><input id="assets" placeholder="C:\…\asset pack"><button class="btn" onclick="pickInto('assets','folder')">Složka…</button></div>
+        <label>Cílová délka</label>
+        <div class="row"><input id="target" type="number" min="0" max="120" value="0" style="width:90px"><span class="muted">minut (0 = automaticky podle materiálu)</span></div>
+      </div>
+      <div class="panel">
+        <h3>Styl střihu</h3>
+        <div id="styles" class="grid3"></div>
+        <div class="opts" data-scope="setup"></div>
+      </div>
+    </div>
+    <div class="row end"><button class="btn primary big" onclick="startAnalysis()">ANALYZOVAT →</button></div>
+  </section>
+
+  <!-- WORK -->
+  <section id="s-work" class="screen">
+    <div class="kicker" id="workKicker">Pracuji</div>
+    <h1 id="workTitle">Chvilku…</h1>
+    <div class="steps" id="steps"></div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="row"><div id="barMsg" class="muted ell"></div><div class="sp"></div><button class="btn ghost" onclick="stopJob()">Zastavit</button></div>
+    <div class="log" id="log"></div>
+  </section>
+
+  <!-- PAPER EDIT -->
+  <section id="s-paper" class="screen">
+    <div class="kicker">02 · Příběhy</div>
+    <div class="row"><h1>Co bude ve videu</h1><div class="sp"></div>
+      <div class="sum" id="sum"></div></div>
+    <p class="sub">Každý řádek je celý příběh (setup → pointa → reakce). Vybírá se vždy celý, takže vtip nikdy nepřijde o kontext. Klikni pro přidání/odebrání, rozbal pro jednotlivé věty.</p>
+    <div class="row toolbar">
+      <button class="btn" onclick="autoSelect()">↺ Vybrat automaticky</button>
+      <select id="filter" onchange="renderPaper()"><option value="all">Všechny příběhy</option><option value="sel">Jen vybrané</option><option value="talk">Jen řeč</option><option value="action">Jen akce</option></select>
+      <div class="sp"></div>
+      <button class="btn" onclick="cut(true)">▶ RYCHLÝ NÁHLED</button>
+      <button class="btn primary" onclick="cut(false)">STŘIHAT FINÁL →</button>
+    </div>
+    <div id="stories"></div>
+  </section>
+
+  <!-- REVIEW -->
+  <section id="s-review" class="screen">
+    <div class="kicker">03 · Kontrola</div>
+    <div class="row"><h1 id="revTitle">Hotovo</h1><div class="sp"></div>
+      <button class="btn" onclick="show('paper')">← Příběhy</button>
+      <button class="btn" onclick="cut(true)">▶ Náhled znovu</button>
+      <button class="btn" onclick="cut(false)">↻ Stříhat znovu</button>
+      <button class="btn" onclick="toDavinci()" title="Časová osa pro DaVinci Resolve (zdarma) – záběry, memy, zvuky a hudba zvlášť">Do DaVinci ↗</button>
+      <button class="btn primary" id="exportBtn" onclick="exportVideo()">EXPORT ↓</button></div>
+    <div class="cols review">
+      <div>
+        <div class="player"><video id="video" controls preload="metadata"></video>
+          <div class="seg small" id="which"></div></div>
+        <canvas id="tl" height="150"></canvas>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div>
+        <div class="panel"><h3>Styl a efekty</h3><div class="opts" data-scope="review"></div>
+          <p class="muted small">Změny se projeví po „Náhled znovu“ nebo „Stříhat znovu“. Analýza se neopakuje.</p></div>
+        <div class="panel"><h3>Kontrola kvality</h3><div id="qc"></div></div>
+        <div class="panel"><h3>Náhledový obrázek YouTube <span class="sp"></span><button class="btn ghost small" onclick="makeThumbs()">↻ Nové</button></h3>
+          <div id="thumbs" class="thumbs"></div></div>
+        <div class="panel"><h3>Shorts / TikTok</h3>
+          <p class="muted small">Program vybere 4 nejlepší momenty a každý sestříhá zvlášť na výšku (9:16) s titulky. Jen když chceš – dej tlačítko.</p>
+          <button class="btn primary" onclick="makeShorts()">✂ Vytvořit 4 klipy</button>
+          <div id="shorts" class="shortsgrid"></div></div>
+        <div class="panel"><h3>YouTube popis <button class="btn ghost small" onclick="copyYT()">kopírovat</button></h3><pre id="yt"></pre></div>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+<script src="/web/app.js"></script>
+</body>
+</html>
