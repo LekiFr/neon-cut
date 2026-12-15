@@ -19,7 +19,7 @@
    "cam_border": false
   },
   "knobs": {
-   "react_every": 30,
+   "react_every": 40,
    "punch_per_min": 3.0,
    "sfx_per_min": 2.5,
    "meme_place": "cam",
