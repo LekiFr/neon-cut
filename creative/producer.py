@@ -177,7 +177,8 @@ class Producer:
                 continue
             used.append(t)
             c["motion"].setdefault("punch", []).append(
-                {"t": round((p["t"] - c["src_in"]) / c["speed"] - 0.04, 3), "z": 1.34 if p["strong"] else 1.2, "d": 0.14})
+                {"t": round((p["t"] - c["src_in"]) / c["speed"] - 0.04, 3), "z": 1.34 if p["strong"] else 1.2,
+                 "d": self.st.get("punch_d", 0.14)})            # punch_d: a channel's snap zoom (~0.04) or a smooth one
         last_f = -99.0
         for c in d.clips:                               # zoom onto the HUD element being talked about
             lay = d.lay(c)

@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent                       # the analysis scri
 SP = HERE.parent / "data" / "analyza"                         # videos, results, log
 ROOT = r"C:\Users\Honza\Desktop\neon cut"
 FULL = SP / "full"
-CH = ["WedryLP", "Alkanhraje", "SmusaGames", "m1th", "RiZiPlaysTV", "17PortyLP"]
+CH = ["WedryLP", "Alkanhraje", "SmusaGames", "m1th"]   # 17PortyLP, RiZiPlaysTV (Riderkoo) dropped (user, 15. 12.)
 LOG = SP / "batch.log"
 EXTRA = {"WedryLP": [("rFW7xMhwCmk", 33), ("6WWUqTfe8HU", 43)]}   # 7 Days to Die #18, #16: the same game as the order
 
