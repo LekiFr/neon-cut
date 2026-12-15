@@ -48,7 +48,8 @@ function renderOpts() {
     const list = box.dataset.scope === "review" ? [["style", "Styl", Object.entries(META.styles).map(([k, v]) => [k, v.label])], lay, ...OPTS]
                                                 : [trial, lang, lay, voice, ...OPTS];   // language only before the analysis (it drives the transcript)
     const chans = Object.keys(META.channels || {});
-    if (chans.length) list.unshift(["channel", "Styl kanálu (nastaví celý střih jako jeho střihač)", [["", "Žádný"], ...chans.map(c => [c, c])]]);
+    if (chans.length && box.dataset.scope === "review")      // in the setup the big cards choose it
+      list.unshift(["channel", "Styl youtubera (nastaví celý střih jako jeho střihač)", [["", "Žádný"], ...chans.map(c => [c, c])]]);
     box.innerHTML = list.map(([k, label, vals]) => `<div class="opt"><label>${label}</label><div class="seg">${vals.map(([v, t]) =>
       `<button class="${String(optVal(k)) === String(v) ? "on" : ""}" onclick='setOpt(${JSON.stringify(k)}, ${JSON.stringify(v)}, "${box.dataset.scope}")'>${t}</button>`).join("")}</div></div>`).join("")
       + refsBlock(box.dataset.scope) + camBlock(box.dataset.scope);
@@ -145,6 +146,10 @@ function setRef(i, v, scope) {
   refs[i] = v.trim();
   setOpt("refs", refs, scope);
 }
+function pickChannel(name) {
+  if (!name) { setupOpts.channel = ""; return renderSetup(); }
+  setOpt("channel", name, "setup");
+}
 async function setOpt(k, v, scope) {
   const ch = k === "channel" && v ? META.channels[v] : null;       // a channel's style sets the whole cut at once
   if (ch) {
@@ -205,6 +210,10 @@ function setStatus(s) {
 function renderSetup() {
   $("#footage").value = P.footage_dir || ""; $("#assets").value = P.assets_dir || localStorage.assets || "";
   $("#target").value = (P.options || {}).target_minutes || 0;
+  const chNow = setupOpts.channel || "";
+  $("#channels").innerHTML = [["", {popis: "Jen zvolený styl nahoře, bez napodobování konkrétního youtubera."}], ...Object.entries(META.channels || {})]
+    .map(([k, v]) => `<div class="card ${k === chNow ? "on" : ""}" onclick='pickChannel(${JSON.stringify(k)})'>
+    <b>${k ? esc(k) : "Bez stylu youtubera"}</b><div class="muted small">${esc((v.popis || "").split(" (")[0])}</div></div>`).join("");
   $("#styles").innerHTML = Object.entries(META.styles).map(([k, v]) => `<div class="card ${k === setupStyle ? "on" : ""}" onclick="setupStyle='${k}';renderSetup()">
     <b>${v.label}</b><div class="muted">${{calm: "Delší záběry, méně efektů. Na příběhy a pokec.", dynamic: "Standard YouTube gaming: rychle, vtipně, s efekty.", hyper: "Maximum: krátké záběry, hodně zoomů, zvuků a efektů."}[k]}</div></div>`).join("");
   renderOpts();
