@@ -95,7 +95,8 @@ kdy: po větě
 jak často: 120
 
 [SMÍCH]
-slova: haha, to je dobrý, ty vole to je, nemůžu
+# Whisper píše smích jako „Ha, ha, ha“; „nemůžu“ bylo moc obecné (chytalo i „nemůžu to najít“)
+slova: haha, ha ha, hehe, he he, to je dobrý, ty vole to je, nemůžu se smát, to je síla, to je dobré
 meme: Dog laughing meme, Spanish guy laughing, Zach Galifianakis Laugh, man I_m dead
 zoom: jemný
 délka: do další věty
