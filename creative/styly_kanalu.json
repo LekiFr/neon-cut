@@ -53,5 +53,46 @@
    "uvod": "teaser akce, reakce, logo hry, premisa (komentář diváka)",
    "konec": "~30 s loučení na kameře, koncová obrazovka ~20 s"
   }
+ },
+ "Alkanhraje": {
+  "popis": "Fortnite gameplay: kamera vpravo uprostřed s rámečkem, reakce přes celou obrazovku jen výjimečně, znělky u vložek, hudba. (Zatím bez testu před/po.)",
+  "style": "dynamic",
+  "refs": [
+   "",
+   "",
+   ""
+  ],
+  "options": {
+   "captions_mode": "off",
+   "effects": true,
+   "web_media": true,
+   "cold_open": true,
+   "music": true,
+   "cam_x": 0.67,
+   "cam_y": 0.33,
+   "cam_w": 0.3,
+   "cam_border": true
+  },
+  "knobs": {
+   "react_every": 150,
+   "max_shot": 9,
+   "pause": 0.28
+  },
+  "mereni": {
+   "zdroj": "5 videí (1,7 h)",
+   "strihu_za_min": 12.8,
+   "zaber_median_s": 2.1,
+   "vlozky_za_min": 1.07,
+   "ticho": 0.01,
+   "hudba_podil": 0.24,
+   "hudba_u_vlozek": 0.84,
+   "kamera": [
+    0.67,
+    0.33,
+    0.98,
+    0.58
+   ],
+   "poznamka": "videa s novinkami = animované grafiky + velká kamera, to program neumí"
+  }
  }
 }
