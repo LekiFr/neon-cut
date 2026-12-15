@@ -51,6 +51,7 @@ class Producer:
         """learned: what the user taught – meme_bad / sfx_bad / music_bad (sets), vmeme_cut, meme_len, meme_shift."""
         self.st, self.o, self.L, self.fps = style, opts, learned, fps
         self.rng = random.Random(7)
+        self.rng_music = random.Random(7)          # own draws: a moved meme or sound must not change the music
         self.d = None
         self.talk = Talk(project)                  # every decision the editor checked, and how they agreed
 
@@ -550,13 +551,13 @@ class Producer:
             mood = ("hype" if action >= 2 or n("kill", "win") else "tense" if n("scared")
                     else "funny" if n("fail", "death", "noob", "laugh", "plan", "search", "brag", "surprise")
                     else "chill")
-            if mood == last_mood and len(blocks) > 2 and self.rng.random() < 0.5:
+            if mood == last_mood and len(blocks) > 2 and self.rng_music.random() < 0.5:
                 mood = {"chill": "funny", "funny": "chill", "tense": "chill", "hype": "funny"}.get(mood, mood)
             last_mood = mood
             cand = [m for m in pool if m["mood"] == mood and _title(m) not in used] or [m for m in pool if _title(m) not in used] or pool
             target = min(1.0, want.get(mood, 0.5) + (0.15 if action >= 4 else 0))   # a big fight: the hardest track
             cand = sorted(cand, key=lambda m: abs(rank[m["path"]] - target))[:3]       # closest in sound, a little variety
-            m = self.rng.choice(cand)
+            m = self.rng_music.choice(cand)
             used.add(_title(m))           # same track can sit in two folders / two qualities
             others = [x for x in cand if x["path"] != m["path"]]
 
