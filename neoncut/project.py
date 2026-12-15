@@ -70,7 +70,14 @@ class Project:
     def save(self):
         tmp = self.dir / "project.json.tmp"
         tmp.write_text(json.dumps(self.state, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(self.dir / "project.json")
+        for attempt in range(25):                        # Windows: a reader / antivirus may hold the file a moment
+            try:
+                tmp.replace(self.dir / "project.json")
+                break
+            except PermissionError:
+                if attempt == 24:
+                    raise
+                time.sleep(0.2)
         self._last_save = time.time()
 
     def options(self):

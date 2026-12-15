@@ -59,7 +59,8 @@ jak často: 120
 
 [CHLUBENÍ]
 # „easy“ sem nepatří: slovensky „easy, easy“ = v klidu (test 15. 12.: 2 špatné memy)
-slova: jsem nejlepší, som najlepší, najväčší, největší, profi, jsem pán, som pán, gold, diamant, jsem bůh
+# ani „najväčší“ / „profi“: chytaly i „najväčšiu fáru“ (test 15. 12.)
+slova: jsem nejlepší, som najlepší, jsem pán, som pán, jsem bůh, som boh
 nesmí: nejsem, nie som
 meme: Giga Chad, Gus Fring we are not the same, Cool Cat Stroll
 sfx: mlg, airhorn
