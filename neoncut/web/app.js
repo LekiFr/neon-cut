@@ -171,7 +171,7 @@ async function openProject(id) {
   P = await api(`/api/p/${id}`);
   $("#crumb").textContent = "/ " + P.name;
   connect();
-  if (P.busy) return show("work");
+  if (P.busy) { show("work"); if (P.progress) onProgress(P.progress); return; }
   if (P.stage === "new" || !P.stories) { setupStyle = P.opts.style; P.opts = null; renderSetup(); return show("setup"); }
   if (P.stage === "review" && (P.output || P.preview)) return show("review");
   show("paper");
@@ -224,7 +224,21 @@ function onProgress(e) {
   $("#bar").style.width = (e.frac * 100).toFixed(1) + "%";
   $("#barMsg").textContent = e.msg || "";
   $("#workTitle").textContent = (STEPS[i] || ["", "Pracuji"])[1] + " " + Math.round(e.frac * 100) + " %";
+  etaEnd = e.eta == null ? null : Date.now() + e.eta * 1000;
+  tickEta();
 }
+/* countdown: the server's estimate (eta.py), counted down every second between its updates */
+let etaEnd = null;
+function tickEta() {
+  const el = $("#eta");
+  if (etaEnd == null) { el.textContent = "Odhaduji, jak dlouho to potrvá…"; return; }
+  const s = Math.round((etaEnd - Date.now()) / 1000);
+  if (s <= 0) { el.textContent = "Ještě chvilku – skoro hotovo…"; return; }
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = String(s % 60).padStart(2, "0");
+  el.textContent = "Zbývá " + (h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`)
+    + " · hotovo kolem " + new Date(etaEnd).toLocaleTimeString("cs", {hour: "2-digit", minute: "2-digit"});
+}
+setInterval(() => { if ($("#s-work").classList.contains("on")) tickEta(); }, 1000);
 function addLog(msg, level) {
   const l = $("#log"); const d = document.createElement("div");
   d.className = level; d.textContent = new Date().toLocaleTimeString("cs") + "  " + msg; l.appendChild(d); l.scrollTop = 1e9;

@@ -42,6 +42,32 @@ def assets_dir(p):
     return d
 
 
+def relink(p, tl):
+    """A saved cut (Střižna edits) keeps file paths: after the asset pack moved, point them to its new place.
+    Files still missing are reported – a video must never lose its music and sounds silently."""
+    pack = assets_dir(p)
+    if not pack or not tl:
+        return
+    new, name = Path(pack), Path(pack).name.lower()
+    moved = missing = 0
+    for x in [*tl.get("music", []), *tl.get("sfx", []), *tl.get("overlays", []), *tl.get("clips", [])]:
+        f = x.get("path")
+        if not f or Path(f).exists():
+            continue
+        parts = Path(f).parts
+        i = max((k for k, part in enumerate(parts) if part.lower() == name), default=None)
+        cand = new.joinpath(*parts[i + 1:]) if i is not None else None
+        if cand and cand.exists():
+            x["path"] = str(cand)
+            moved += 1
+        else:
+            missing += 1
+    if moved:
+        p.log(f"Asset pack byl přesunut – {moved} souborů ve střihu přepojeno na {pack}.")
+    if missing:
+        p.log(f"POZOR: {missing} souborů ze střihu (hudba / zvuky / memy) nejde najít – ve videu nebudou.", "warn")
+
+
 def style_for(p, o):
     """The style with what the user's feedback taught on top."""
     return learn.tuned(_base_style(p, o))
@@ -97,6 +123,7 @@ def analyze(p):
         p.log(f"Zkušební režim: jen prvních {o['trial_minutes']} minut záznamu.")
     if not takes:
         raise RuntimeError("Ve složce nejsou žádná videa.")
+    p.plan([(k, t["duration"] / 60) for t in takes for k in ("asr", "sound", "ai")])
     p.log(f"Footage: {len(takes)} videí, {sum(t['duration'] for t in takes) / 60:.1f} min.")
     lib = assets.scan(assets_dir(p), p.log)
     use_ai = o["local_ai"] and ai.available()
@@ -145,8 +172,13 @@ def reselect(p):
 def edit(p, preview=False, manual=False):
     st, o = p.state, p.options()
     p.set(stage="edit")
+    tl0 = st.get("timeline")                       # length of the video: the last cut's, else the chosen stories'
+    om = tl0["frames"] / FPS / 60 if tl0 else sum(s["e"] - s["s"] for s in st["stories"] if s["selected"]) * 0.78 / 60
+    p.plan(([] if manual and tl0 else [("edit", om)]) + [("mix", om), ("render", om)] + ([] if preview else [("thumbs", 1)]),
+           "render_preview" if preview else "render_cbr" if str(o.get("bitrate")).endswith("cbr") else "render")
     if manual and st.get("timeline"):              # Střižna: render the user's own changes, no automatic re-edit
         p.log(f"Render s ručními úpravami ze Střižny ({st.get('manual', 0)} úprav).")
+        relink(p, st["timeline"])
         return _render(p, st["timeline"], preview)
     sty = style_for(p, o)
     p.log(f"Styl: {sty['label']} · text: {dict(off='bez textu', punch='jen pointy', full='celé titulky')[o['captions_mode']]}"
@@ -169,6 +201,7 @@ def edit(p, preview=False, manual=False):
         media.thumbnail(cam_take["path"], cam_take["duration"] * 0.4, str(p.dir / "frame.jpg"), 1600)
     ed = Editor(p, o, sty, st["takes"], st["units"], st["stories"], snd, st["assets"])
     tl = ed.run(hook)
+    p.eta.resize({"edit", "mix", "render"}, tl["frames"] / FPS / 60)
     talk = ed.pr.talk.summary()                    # how the producer and the editor agreed (whole record for diagnosis)
     (p.dir / "dialog.json").write_text(json.dumps({"summary": talk, "items": ed.pr.talk.items}, ensure_ascii=False),
                                        encoding="utf-8")
@@ -213,6 +246,7 @@ def _render(p, tl, preview):
 
 def make_shorts(p):
     """Clipper, only when the user asks: the 4 best moments as vertical Shorts / TikTok clips."""
+    p.plan([("shorts", 1)])
     shorts.make(p)
     p.set(stage="review")
     p.save()
@@ -220,12 +254,16 @@ def make_shorts(p):
 
 def davinci(p):
     from . import resolve
+    tl = p.state.get("timeline") or {}
+    relink(p, tl)
+    p.plan([("mix", tl.get("frames", 0) / FPS / 60), ("render", tl.get("frames", 0) / FPS / 60)], "render_davinci")
     resolve.export(p)
     p.set(stage="review")
     p.save()
 
 
 def make_thumbs(p):
+    p.plan([("thumbs", 1)])
     thumbnail.make(p)
     p.set(stage="review")
     p.save()
@@ -297,3 +335,20 @@ def export(p, folder):
                                                                 enumerate(p.state["shorts"], 1)), encoding="utf-8")
     p.log(f"Exportováno do {dst}")
     return str(dst)
+
+
+if __name__ == "__main__":       # self-check of relink() on temporary folders
+    import tempfile
+    from types import SimpleNamespace
+    root = Path(tempfile.mkdtemp())
+    (root / "Desktop" / "asset pack" / "sfx").mkdir(parents=True)
+    (root / "Desktop" / "asset pack" / "sfx" / "boom.mp3").write_bytes(b"x")
+    logs = []
+    fake = SimpleNamespace(state={"assets_dir": str(root / "Desktop" / "asset pack")}, log=lambda m, level="info": logs.append(m))
+    tl = {"sfx": [{"path": r"C:\old place\Asset Pack\sfx\boom.mp3"}, {"path": r"C:\old place\asset pack\sfx\gone.mp3"}],
+          "music": [], "overlays": [], "clips": [{"take": "t00"}]}
+    relink(fake, tl)
+    assert tl["sfx"][0]["path"] == str(root / "Desktop" / "asset pack" / "sfx" / "boom.mp3"), tl
+    assert tl["sfx"][1]["path"].endswith("gone.mp3") and "C:\\old place" in tl["sfx"][1]["path"]
+    assert any("1 souborů ve střihu přepojeno" in m for m in logs) and any("1 souborů ze střihu" in m for m in logs), logs
+    print("relink ok")

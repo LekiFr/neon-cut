@@ -89,9 +89,16 @@ class Project:
         self.state["log"] = (self.state.get("log", []) + [{"t": time.time(), "msg": msg, "level": level}])[-300:]
         self.emit("log", msg=msg, level=level)
 
+    def plan(self, stages, render_key="render"):
+        """The job's stages [(stage, size)] – from now on every progress carries the time left (eta.py)."""
+        from .eta import Eta
+        self.eta = Eta(stages, render_key)
+        self.progress(stages[0][0], 0, "Začínám…")
+
     def progress(self, stage, frac, msg=""):
-        self.state["progress"] = {"stage": stage, "frac": round(float(frac), 4), "msg": msg}
-        self.emit("progress", stage=stage, frac=round(float(frac), 4), msg=msg)
+        eta = self.eta.update(stage, frac) if getattr(self, "eta", None) else None
+        self.state["progress"] = {"stage": stage, "frac": round(float(frac), 4), "msg": msg, "eta": eta}
+        self.emit("progress", stage=stage, frac=round(float(frac), 4), msg=msg, eta=eta)
         if self.stop:
             raise InterruptedError()
         if time.time() - self._last_save > 20:
@@ -121,6 +128,7 @@ class Project:
         if other:                                       # whisper / AI / render twice at once would run out of RAM
             raise RuntimeError(f"Právě běží projekt „{other.state.get('name', other.id)}“ – počkej, až doběhne.")
         self.stop = False
+        self.eta = None
 
         def wrap():
             self.set(status="running", error=None)
@@ -136,6 +144,9 @@ class Project:
                 self.log(f"Chyba: {e}", "error")
                 (self.dir / "error.txt").write_text(traceback.format_exc(), encoding="utf-8")
             finally:
+                if self.eta:
+                    self.eta.finish(self.state.get("status") == "idle")
+                    self.eta = None
                 _awake(False)
                 from . import ai              # an error / Stop mid-analysis must not leave llama-server holding GBs of RAM
                 try:
