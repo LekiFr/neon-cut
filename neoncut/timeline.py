@@ -37,6 +37,7 @@ class Editor:
         self.snd, self.lib = snd, lib
         self.clips, self.text, self.overlays, self.sfx, self.music, self.chapters, self.credits = [], [], [], [], [], [], []
         self.looks = []                                 # whole-frame looks over time (WASTED = black & white)
+        self.music_mix = {"drops": []}                  # music levels and drops, as the producer sets them
         L = learn.load()                                # what the user taught (Střižna edits, written feedback)
         learned = dict(L, **{k: learn.bad(L, k) for k in ("meme_bad", "sfx_bad", "music_bad")})
         self.pr = Producer(style, opts, learned, FPS, project.id)
@@ -95,7 +96,8 @@ class Editor:
             runs.append(cur)
             for ri, run in enumerate(runs):
                 a = quiet_point(e, run[0]["s"] - 0.6, run[0]["s"] - 0.05, run[0]["s"] - pause / 2)
-                b = quiet_point(e, run[-1]["e"] + 0.05, run[-1]["e"] + 0.8, run[-1]["e"] + pause / 2)
+                br = self.pr.breath(s, run)              # the producer's rhythm: a breath after a punchline
+                b = quiet_point(e, run[-1]["e"] + 0.05, run[-1]["e"] + 0.8 + br, run[-1]["e"] + pause / 2 + br)
                 prev = self.clips[-1] if self.clips else None
                 if prev and prev["kind"] == "talk" and prev["take"] == s["take"] and prev["src_in"] < a < prev["src_out"]:
                     m = quiet_point(e, a, self.clips[-1]["src_out"], (a + self.clips[-1]["src_out"]) / 2)
@@ -219,6 +221,10 @@ class Editor:
             if not a.get("path") or not Path(a["path"]).is_file():
                 return no("asset_missing", f"Zvuk {a.get('title') or '?'} není na disku.")
             return {"decision": dec["id"], "rev": dec["rev"], "ok": True, "fit": {"t0": dec["t0"]}}
+        if op == "mdrop":
+            if not any(m["start"] <= dec["t0"] and dec["t1"] <= m["end"] for m in self.music):
+                return no("bad_time", "Hudba tu nehraje – není co ztlumit.")
+            return {"decision": dec["id"], "rev": dec["rev"], "ok": True, "fit": {"t0": dec["t0"], "t1": dec["t1"]}}
         if op == "music":
             if not Path(a["path"]).is_file():
                 return no("asset_missing", f"Skladba {a['title']} není na disku.")
@@ -264,6 +270,9 @@ class Editor:
         """Does an agreed decision. Returns the asset used."""
         op, f = dec["op"], dec["fit"]
         s, a = f["t0"], f.get("asset") or dec.get("asset")
+        if op == "mdrop":
+            self.music_mix["drops"].append({"t": dec["punch"], "db": dec["volume_db"]})
+            return a
         if op in ("meme", "person"):
             self.overlays.append({"kind": op, "path": a["path"], "t0": round(s, 3), "t1": round(f["t1"], 3), "title": a["title"]})
             if a.get("credit"):
@@ -351,5 +360,7 @@ class Editor:
         self.p.progress("edit", 0.8, "Zvuk a hudba")
         self.pr.sound_design()
         self.pr.music_plan()
+        self.pr.music_levels()
         return {"clips": self.clips, "frames": self.frames, "text": self.text, "overlays": self.overlays, "looks": self.looks,
+                "music_mix": self.music_mix,
                 "sfx": self.sfx, "music": self.music, "chapters": self.chapters, "credits": self.credits}

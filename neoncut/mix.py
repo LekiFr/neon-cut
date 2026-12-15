@@ -14,6 +14,15 @@ def _tempo(speed):
     return ",".join(f)
 
 
+def drop(gain_db, t, db):
+    """The music stops before a punchline and comes back after the laugh (gain_db: 10 ms steps, edited in place):
+    fade out 0.45–0.2 s before the line, silent until 0.6 s after it, back by 1.4 s."""
+    pts = np.array([t - 0.45, t - 0.2, t + 0.6, t + 1.4]) * 100
+    i0, i1 = max(0, int(pts[0])), min(len(gain_db), int(pts[3]) + 1)
+    if i1 > i0:
+        gain_db[i0:i1] += np.interp(np.arange(i0, i1), pts, [0, db, db, 0])
+
+
 def mix(tl, takes, out_path, project):
     takes = {t["id"]: t for t in takes}
     n = int(tl["frames"] / FPS * SR) + SR
@@ -57,14 +66,18 @@ def mix(tl, takes, out_path, project):
         for i, x in enumerate(speech):
             g += (x - g) * (0.17 if x > g else 0.025)
             duck[i] = g
-        gain_db = -12 - 13 * duck                       # music −12 dB in action, −25 dB under speech (user: was too loud)
+        mm = tl.get("music_mix") or {}                  # the producer's levels; older cuts: the same values as before
+        base, under = mm.get("base_db", -12.0), mm.get("speech_db", -25.0)
+        gain_db = base + (under - base) * duck          # music −12 dB in action, −25 dB under speech (user: was too loud)
         for e in tl["sfx"]:                             # a meme with its own sound / WASTED: the music steps aside
             if e["kind"] in ("vmeme", "fxmeme"):
                 i0, i1 = int(e["t"] * 100), int((e["t"] + e.get("dur", 2)) * 100)
                 lo, hi = max(0, i0 - 8), min(len(gain_db), i1)
                 if hi > lo:
                     idx = np.arange(lo, hi)
-                    gain_db[lo:hi] -= 14 * np.clip(np.minimum(idx - (i0 - 8), i1 - idx) / 8, 0, 1)   # 80 ms ramps
+                    gain_db[lo:hi] += mm.get("meme_db", -14.0) * np.clip(np.minimum(idx - (i0 - 8), i1 - idx) / 8, 0, 1)   # 80 ms ramps
+        for x in mm.get("drops", []):
+            drop(gain_db, x["t"], x["db"])
         for m in tl["music"]:
             a0, a1 = int(m["start"] * SR), min(n, int(m["end"] * SR))
             need = (a1 - a0) / SR
@@ -109,3 +122,12 @@ def mix(tl, takes, out_path, project):
     np.clip(buf, -1, 1, out=buf)
     buf.tofile(out_path)
     return {"samples": n}
+
+
+if __name__ == "__main__":       # self-check of the music drop
+    g = np.full(1000, -12.0)
+    drop(g, 5.0, -40)
+    assert g[450] == -12 and g[480] == -52 and g[520] == -52 and g[560] == -52 and g[641] == -12
+    assert -52 < g[470] < -12 and -52 < g[600] < -12               # ramps, no clicks
+    drop(g, 0.1, -40)                                                # at the very start: clipped, no error
+    print("mix drop ok")

@@ -17,7 +17,8 @@ import time
 MAX_REV = 4              # the old code tried up to 4 forms of a meme; the talk must not be poorer than that
 TIME_LIMIT = 15.0        # seconds for the whole talk of one cut (rules only, no AI: normally well under 1 s)
 
-OP_CZ = {"meme": "meme", "vmeme": "video meme", "person": "obrázek", "fxmeme": "efekt", "sfx": "zvuk", "music": "hudbu"}
+OP_CZ = {"meme": "meme", "vmeme": "video meme", "person": "obrázek", "fxmeme": "efekt", "sfx": "zvuk", "music": "hudbu",
+         "mdrop": "ztlumení hudby"}
 
 
 DROP_CZ = {"asset_missing": "Vypouštím – náhradu nemám.",

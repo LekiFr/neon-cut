@@ -23,6 +23,10 @@ FOCUS = [(re.compile(r"^(map[auyěo]?|mapk\w*|zón\w*|zon[auyě]|kruh\w*|storm\w
          (re.compile(r"^(zbra[nň]\w*|brokovnic\w*|shotgun\w*|sniper\w*|pušk\w*|samopal\w*|smg|ammo|náboj\w*|"
                      r"inventář\w*|granát\w*)$", re.I), (0.79, 0.9))]
 
+BREATH_S = 0.3           # silence left after a punchline that ends a shot, before the cut: the joke lands
+# music levels (dB): in action, under speech, under a meme with its own sound – set by ear with the user on 12. 12.
+MUSIC_DB = {"base_db": -12.0, "speech_db": -25.0, "meme_db": -14.0}
+DROP_SCORE = 0.7         # only a story this strong gets the music cut out before its punchline
 FRESH_S = 1.5            # a meme / picture may move this much later and the punchline is still fresh
 
 EVENT_SFX = {
@@ -126,6 +130,10 @@ class Producer:
         if s["e"] - b > 0.4:
             d.add(s["take"], b, s["e"], s["id"], kind="action")
         slow["fx"].append({"type": "ramp", "t": a})
+
+    def breath(self, s, run):
+        """Extra silence after this run of sentences: a punchline that ends the shot gets a breath before the cut."""
+        return BREATH_S if s.get("punch") and run[-1]["id"] == s["punch"] else 0.0
 
     def cards(self):
         """A short video card between stories far apart in the recording (Dynamic / Hyper)."""
@@ -501,6 +509,28 @@ class Producer:
             if dec:
                 out.append(dict(e, t=dec["t0"], path=dec["asset"]["path"], name=dec["asset"]["title"]))
         d.sfx[:] = out
+
+    def music_levels(self):
+        """How loud the music is, and the drops: on the strongest punchlines the music stops just before the line and
+        comes back after the laugh – the silence makes the joke land. Not on every joke, or it stops being a trick."""
+        d, FPS, tk = self.d, self.fps, self.talk
+        d.music_mix.update(MUSIC_DB)
+        if not d.music:
+            return
+        score = {s["id"]: s.get("score", 0) for s in d.stories}
+        own_sound = [(e["t"] - 1, e["t"] + e.get("dur", 2) + 1) for e in d.sfx if e["kind"] in ("vmeme", "fxmeme")]
+        cands = sorted(((score.get(c["story"], 0), d.t_out(c, p["t"])) for c in d.clips if c["kind"] == "talk"
+                        for p in c["punch"] if p["strong"] and c["src_in"] <= p["t"] < c["src_out"]
+                        and score.get(c["story"], 0) >= DROP_SCORE), reverse=True)
+        gap, done = self.st.get("meme_gap", 40) * 1.5, []
+        for sc, tp in cands:
+            if any(abs(tp - x) < gap for x in done) or any(a <= tp <= b for a, b in own_sound):
+                continue                                # a meme with its own sound already moves the music aside
+            dec = tk.new("mdrop", tp - 0.45, tp + 1.4, {"id": "", "title": ""},
+                         f"pointa silného příběhu (skóre {sc:.2f}) – ticho před vtipem", 2, volume_db=-40, punch=round(tp, 3))
+            if tk.negotiate(dec, d.check, lambda dec, rep: None):
+                d.apply(dec)
+                done.append(tp)
 
     def _revise_sfx(self, dec, rep):
         if rep["code"] == "bad_time" and -0.5 <= dec["t0"] < 0:        # a whoosh just before the very start
