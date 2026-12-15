@@ -1,0 +1,107 @@
+PRAVIDLA STŘIHU – co se hodí k jaké emoci
+=========================================
+Sem píšeš, jak má Creative Brain reagovat. Každá emoce / situace = jeden blok v [HRANATÝCH ZÁVORKÁCH].
+Pod ním řádky "klíč: hodnoty". Víc hodnot odděl čárkou. Řádek začínající # je poznámka (program ho čte jako nic).
+
+JAK EMOCI POZNÁ (stačí jedno, víc = přesnější):
+  slova:   fráze, které hráč řekne (stačí kus slova: "nenaj" chytí "nenajdu", "nenajdeš"...)
+  hlas:    křik | normální        (křik = hráč je slyšitelně hlasitější než obvykle – měří se ze zvuku)
+  hra:     akce | klid            (akce = ve hře střelba / výbuchy kolem té věty – měří se ze zvuku hry)
+  nesmí:   slova, při kterých to NENÍ tahle emoce (např. "neumřel" u smrti)
+
+CO S NÍ UDĚLAT:
+  meme:      názvy memů (obrázek nebo video – stačí kus názvu; seznam je v SEZNAM_MEMU.txt). Víc = střídají se.
+  sfx:       kus názvu zvuku z asset packu (např. bruh, airhorn, vine boom)
+  efekt:     wasted | mission passed | boom | zpomalení | glitch | žádný
+  zoom:      žádný | jemný | silný        (punch-in na pointu)
+  hudba:     normálně | ztlumit | stopka   (stopka = hudba na chvíli zmizí před pointou)
+  délka:     jak dlouho meme, v sekundách (např. 2) – nebo "do další věty"
+  kdy:       hned | po větě | v pauze      (hned = na slovo, po větě = na konci věty, v pauze = až hráč domluví)
+  jak často: nejvýš 1× za kolik sekund (např. 60)
+
+Co nevyplníš, rozhodne program sám jako dnes. Bloky, které nechceš, smaž nebo zakomentuj #.
+Vlastní emoce klidně přidej – název bloku je jen pro tebe.
+
+
+# ---------------------------------------------------------------- PŘEDVYPLNĚNO PODLE TVÝCH ZÁZNAMŮ (oprav!)
+
+[ŠOK / WTF]
+slova: what the fuck, co to je, co to bylo, cože, ty vole co, wtf
+hlas: křik
+meme: Picard Wtf, Eww dude WTF, What Meme, Boy confused meme
+sfx: vine boom, record scratch
+efekt: boom
+zoom: silný
+hudba: stopka
+délka: 2
+kdy: po větě
+jak často: 45
+
+[VZTEK / RAGE]
+slova: pičovina, vyjebaný, vyjebána, kurva, do prdele, to snad ne
+hlas: křik
+meme: keyboard smash, Tyler1 rage clip, I played WARZONE SOLOS
+sfx:
+efekt: žádný
+zoom: silný
+hudba: ztlumit
+délka: do další věty
+kdy: po větě
+jak často: 90
+
+[HLEDÁNÍ / NEVÍM KDE]
+slova: nenaj, kde je, kde to je, nevím kde, hledám
+meme: where monkey
+zoom: jemný
+délka: 2
+kdy: v pauze
+jak často: 120
+
+[CHLUBENÍ]
+slova: jsem nejlepší, jsem pán, easy, ez, gold, diamant, jsem bůh
+nesmí: nejsem
+meme: Giga Chad, Gus Fring we are not the same, Cool Cat Stroll
+sfx: mlg, airhorn
+zoom: silný
+délka: 2
+kdy: po větě
+jak často: 90
+
+[SMRT]
+slova: umřel jsem, zabil mě, zabili mě, jsem mrtvý, zomrel som, zabil ma
+nesmí: neumřel, nezabil
+hra: akce
+meme: Guess I'll die, Crying cat, shrek crying meme
+efekt: wasted
+sfx: bruh, oof
+zoom: žádný
+hudba: stopka
+délka: 2.4
+kdy: po větě
+jak často: 150
+
+[VÝHRA / KILL]
+slova: let's go, zabil jsem, mám ho, vyhráli, gg, jo jo jo
+hra: akce
+hlas: křik
+meme: Woooo Yeah Baby!, ZIAS YEEEEEEEEEEAH MEME, Success Kid
+efekt: mission passed
+sfx: airhorn, let's go
+zoom: silný
+délka: 2.5
+kdy: po větě
+jak často: 120
+
+[SMÍCH]
+slova: haha, to je dobrý, ty vole to je, nemůžu
+meme: Dog laughing meme, Spanish guy laughing, Zach Galifianakis Laugh, man I_m dead
+zoom: jemný
+délka: do další věty
+kdy: v pauze
+jak často: 90
+
+
+# ---------------------------------------------------------------- CO NIKDY
+[NIKDY]
+# věci, které program nesmí udělat nikdy (jedna na řádek, vlastními slovy – tohle přečtu já a předělám na pravidla)
+# např.: mem přes řeč, dva memy do 30 s, zvuk bez obrázku

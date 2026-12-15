@@ -12,7 +12,7 @@ from creative.producer import Producer
 from creative.protocol import OP_CZ, mmss
 
 from . import assets, learn, media, sound
-from .config import FPS
+from .config import APP_DIR, FPS
 from .story import events_of, norm
 
 DEATH = re.compile(r"(umřel|zabil mě|zabili mě|chcípl|jsem mrtv|zomrel|zabil ma|zabili ma|som mŕtv)", re.I)   # no swearing
@@ -40,7 +40,8 @@ class Editor:
         self.music_mix = {"drops": []}                  # music levels and drops, as the producer sets them
         L = learn.load()                                # what the user taught (Střižna edits, written feedback)
         learned = dict(L, **{k: learn.bad(L, k) for k in ("meme_bad", "sfx_bad", "music_bad")})
-        self.pr = Producer(style, opts, learned, FPS, project.id)
+        rules = APP_DIR / "PRAVIDLA_STRIHU.txt"          # the user's own rules: emotion → meme / sound / effect
+        self.pr = Producer(style, opts, learned, FPS, project.id, rules.read_text(encoding="utf-8") if rules.exists() else "")
         self.pr.work_on(self)
 
     # ------------------------------------------------------------------ helpers
@@ -120,6 +121,8 @@ class Editor:
                     if u.get("mention"):
                         w0 = next((w for w in u["words"] if norm(u["mention"].split()[0])[:5] in norm(w["w"])), u["words"][0])
                         c.setdefault("marks", []).append({"type": "person", "t": w0["s"], "term": u["mention"]})
+                    c.setdefault("lines", []).append({"t": u["e"] + 0.1, "s": u["s"], "text": u["text"],
+                                                      "exc": u.get("exc", 1.0), "words": [w for w in u["words"] if a - 0.02 <= w["s"] < b]})
                     if DEATH.search(u["text"]):
                         c["fx"].append({"type": "glitch", "t": u["s"]})
                 self.split_long(c)
@@ -140,9 +143,11 @@ class Editor:
             rest = dict(c, id=f"{c['id']}b", src_in=t, story_start=False, jump=True, split=True, motion={},
                         words=[w for w in c["words"] if w["s"] >= t], punch=[p for p in c["punch"] if p["t"] >= t],
                         fx=[f for f in c["fx"] if f["t"] >= t], marks=[m for m in c.get("marks", []) if m["t"] >= t],
+                        lines=[x for x in c.get("lines", []) if x["t"] >= t],
                         events=[e for e in c.get("events", []) if e["t"] >= t])
             c.update(src_out=t, words=[w for w in c["words"] if w["s"] < t], punch=[p for p in c["punch"] if p["t"] < t],
                      fx=[f for f in c["fx"] if f["t"] < t], marks=[m for m in c.get("marks", []) if m["t"] < t],
+                     lines=[x for x in c.get("lines", []) if x["t"] < t],
                      events=[e for e in c.get("events", []) if e["t"] < t])
             c["frames"] = max(2, int(round((t - c["src_in"]) * FPS)))
             rest["frames"] = max(2, int(round((rest["src_out"] - t) * FPS)))
@@ -240,13 +245,14 @@ class Editor:
         b = self._blocker(s, dur)
         if b:
             return no("overlap", f"V {mmss(s)} je už {b[0]} (do {mmss(b[1])}).", t0=round(b[1] + 0.001, 3))
-        if op == "vmeme":
+        if dec.get("need_quiet"):                    # a meme with its own sound, or a rule that waits for a pause
             nxt = self.next_speech(s)
-            if nxt - s < dec.get("need_quiet", 0):
+            if nxt - s < dec["need_quiet"]:
                 q = self._quiet_from(s, dec["need_quiet"])
                 return no("speech_overlap", f"Hráč znovu mluví v {mmss(nxt)} – zvuk memu by ho překryl. "
                           + (f"Pauza {dec['need_quiet']:.1f} s je až od {mmss(q)}." if q else "Do 3 s není pauza."),
                           **({"t0": q} if q else {}))
+        if op == "vmeme":
             if not Path(a["path"]).is_file():
                 return no("asset_missing", f"Video meme {a['title']} není na disku.")
             got = a
@@ -300,8 +306,8 @@ class Editor:
         return any(not (t + dur + 0.3 < o["t0"] or t > o["t1"] + 0.3) for o in self.overlays) or \
             any(not (t + dur < x["t0"] or t > x["t1"]) for x in self.looks)
 
-    def log(self, msg):
-        self.p.log(msg)
+    def log(self, msg, level="info"):
+        self.p.log(msg, level)
 
     norm = staticmethod(norm)
     online = staticmethod(assets.online)
@@ -335,6 +341,10 @@ class Editor:
     def person(self, term):
         return self._get(assets.person, term)
 
+    def meme_names(self):
+        """Every picture meme the producer may name: curated keys and the templates in the asset pack."""
+        return list(assets.MEMES.items()) + [(Path(i["name"]).stem, Path(i["name"]).stem) for i in self.lib.get("images", [])]
+
     def meme(self, key):
         return self._get(assets.meme, key, self.lib)
 
@@ -351,6 +361,7 @@ class Editor:
         if not self.clips:
             raise RuntimeError("Nic nebylo vybráno – zkus delší cílovou délku nebo jiný styl.")
         self.place()
+        self.pr.rules_pass()                             # the user's rules find their moments before anything else
         self.p.progress("edit", 0.3, "Animace")
         self.pr.motion()
         self.p.progress("edit", 0.5, "Text")
@@ -361,6 +372,8 @@ class Editor:
         self.pr.sound_design()
         self.pr.music_plan()
         self.pr.music_levels()
+        for c in self.clips:
+            c.pop("lines", None)                        # the sentences were for the producer's rules only
         return {"clips": self.clips, "frames": self.frames, "text": self.text, "overlays": self.overlays, "looks": self.looks,
                 "music_mix": self.music_mix,
                 "sfx": self.sfx, "music": self.music, "chapters": self.chapters, "credits": self.credits}

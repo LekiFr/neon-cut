@@ -16,6 +16,7 @@ import numpy as np
 
 from .memes import plan_memes
 from .protocol import OP_CZ, Talk
+from .rules import match, parse, plain
 
 # shortcut: Fortnite HUD positions (1080p, default HUD) – other games / HUD layouts would need their own table
 FOCUS = [(re.compile(r"^(map[auyěo]?|mapk\w*|zón\w*|zon[auyě]|kruh\w*|storm\w*|bouř\w*|búrk\w*)$", re.I), (0.915, 0.12)),
@@ -27,6 +28,7 @@ BREATH_S = 0.3           # silence left after a punchline that ends a shot, befo
 # music levels (dB): in action, under speech, under a meme with its own sound – set by ear with the user on 12. 12.
 MUSIC_DB = {"base_db": -12.0, "speech_db": -25.0, "meme_db": -14.0}
 DROP_SCORE = 0.7         # only a story this strong gets the music cut out before its punchline
+FX_RULE = {"wasted": ("wasted", 2.4), "mission passed": ("passed", 2.6), "boom": ("boom", 0.9)}   # rule effect → effect meme
 FRESH_S = 1.5            # a meme / picture may move this much later and the punchline is still fresh
 
 EVENT_SFX = {
@@ -51,13 +53,15 @@ def _title(m):
 
 
 class Producer:
-    def __init__(self, style, opts, learned, fps, project=""):
+    def __init__(self, style, opts, learned, fps, project="", rules=""):
         """learned: what the user taught – meme_bad / sfx_bad / music_bad (sets), vmeme_cut, meme_len, meme_shift."""
         self.st, self.o, self.L, self.fps = style, opts, learned, fps
         self.rng = random.Random(7)
         self.rng_music = random.Random(7)          # own draws: a moved meme or sound must not change the music
         self.d = None
         self.talk = Talk(project)                  # every decision the editor checked, and how they agreed
+        self.rules = parse(rules)                  # the user's PRAVIDLA_STRIHU.txt: when they exist, they decide
+        self.moments, self._rule_zooms = [], []
 
     def work_on(self, draft):
         self.d = draft
@@ -164,7 +168,7 @@ class Producer:
         budget = int(self.st["punch_per_min"] * minutes)
         cands = [(c, p) for c in d.clips for p in c["punch"] if c["src_in"] <= p["t"] < c["src_out"] - 0.1]
         cands.sort(key=lambda cp: -(cp[1]["strong"] * 1.0 + self.rng.random() * 0.1))
-        used = []
+        used = list(self._rule_zooms)
         for c, p in cands:
             t = d.t_out(c, p["t"])
             if len(used) >= budget or any(abs(t - x) < 3.0 for x in used):
@@ -348,6 +352,11 @@ class Producer:
         generic_ok = self.st.get("event_sfx", 0) >= 0.6     # Dynamic / Hyper: effect memes as a variation
         hyper = self.st.get("event_sfx", 0) >= 1
         last_form, last_fx = None, {}
+        snd = {"wasted": wasted, "passed": passed, "boom": boom}
+        if any(r.get("memes") or r.get("effect") in FX_RULE for r in self.rules):
+            for m in self.moments:                      # the user's rules decide: no guessing by the AI
+                self._rule_meme(m, vids, snd, online)
+            return
         cands = sorted(((d.t_out(c, e["t"]), e, c) for c in d.clips for e in c.get("events", [])
                         if e.get("meme") and c["kind"] not in ("hook", "card") and c["src_in"] <= e["t"] - 0.1 < c["src_out"]),
                        key=lambda x: x[0])
@@ -376,43 +385,9 @@ class Producer:
                 continue
             # the AI's pick first; another form only so the same form does not come twice in a row
             forms.sort(key=lambda f: f[0] == last_form and len(forms) > 1)
-            snd = {"wasted": wasted, "passed": passed, "boom": boom}
-
-            def fields(i, at):
-                op, what, dur, lo = forms[i]
-                at = max(c["start"] / FPS, at)
-                f = {"op": op, "t0": round(at, 3), "t1": round(at + dur, 3), "dur": dur, "min_dur": lo, "form": i, "clip": c["id"]}
-                if op == "vmeme":       # its own sound may only just overlap the next words
-                    f["asset"] = {"id": key, "title": what["title"], "path": what["path"], "name": what["name"], "off": what["off"]}
-                    f["need_quiet"] = 0.6
-                    f["sound_s"] = min(what["dur"], max(1.2, d.next_speech(at) - at + 0.8))
-                    f["volume_db"] = -6
-                elif op == "meme":
-                    f["asset"] = {"id": what, "title": what, "avoid": sorted(bad_memes)}
-                else:
-                    f["asset"] = {"id": what, "title": what.upper(), "path": (snd[what] or {}).get("path")}
-                    f["draw"] = self._fx_draw(what, snd[what])
-                    f["volume_db"] = -7
-                return f
-
-            t_first = max(c["start"] / FPS, t)
-
-            def revise(dec, rep, fields=fields, t_first=t_first, forms=forms):
-                at = (rep.get("suggest") or {}).get("t0")
-                if rep["code"] in ("speech_overlap", "overlap") and at is not None and at - t_first <= FRESH_S:
-                    why = "za konec věty" if rep["code"] == "speech_overlap" else "za předchozí efekt"
-                    return tk.revised(dec, **fields(dec["form"], at)), f"Posouvám o {at - dec['t0']:.1f} s {why} – pointa je pořád čerstvá."
-                if dec["form"] + 1 < len(forms):
-                    nf = fields(dec["form"] + 1, t_first)
-                    late = f"Pauza je moc daleko (+{at - t_first:.1f} s), pointa by vychladla. " if at is not None else ""
-                    return tk.revised(dec, **nf), f"{late}Místo toho {OP_CZ[nf['op']]} {nf['asset']['title']}."
-                return None
-
-            dec = tk.negotiate(tk.new(why=pm["why"], priority=4 if pm.get("why", "").startswith("vrchol") else 3, **fields(0, t)),
-                               d.check, revise)
+            dec = self._place(c, t, forms, snd, pm["why"], 4 if pm.get("why", "").startswith("vrchol") else 3)
             if not dec:
                 continue
-            d.apply(dec)
             s0, op = dec["fit"]["t0"], dec["op"]
             if op == "meme":
                 d.log(f"Meme ({ev or 'AI'}): {dec['fit']['asset']['title']} – {pm['why']}")
@@ -423,6 +398,124 @@ class Producer:
                 d.log(f"Efekt meme ({ev}): {dec['asset']['id'].upper()}")
             e["covered"] = True
             last_form = op
+
+    def _place(self, c, t, forms, snd, why, prio, quiet=0.0):
+        """One moment, its possible forms best first [(op, what, dur, min dur)]: proposed to the editor until one
+        fits (moved into the pause, or the next form) – then done. Returns the agreed decision or None."""
+        d, FPS, tk = self.d, self.fps, self.talk
+        bad_memes = self.L["meme_bad"]
+
+        def fields(i, at):
+            op, what, dur, lo = forms[i]
+            at = max(c["start"] / FPS, at)
+            f = {"op": op, "t0": round(at, 3), "t1": round(at + dur, 3), "dur": dur, "min_dur": lo, "form": i, "clip": c["id"]}
+            if op == "vmeme":       # its own sound may only just overlap the next words
+                f["asset"] = {"id": "vid:" + what["title"], "title": what["title"], "path": what["path"], "name": what["name"],
+                              "off": what["off"]}
+                f["need_quiet"] = max(0.6, quiet)
+                f["sound_s"] = min(what["dur"], max(1.2, d.next_speech(at) - at + 0.8))
+                f["volume_db"] = -6
+            elif op == "meme":
+                f["asset"] = {"id": what, "title": what, "avoid": sorted(bad_memes)}
+            else:
+                f["asset"] = {"id": what, "title": what.upper(), "path": (snd.get(what) or {}).get("path")}
+                f["draw"] = self._fx_draw(what, snd.get(what))
+                f["volume_db"] = -7
+            if quiet and op != "vmeme":
+                f["need_quiet"] = quiet
+            return f
+
+        t_first = max(c["start"] / FPS, t)
+
+        def revise(dec, rep):
+            at = (rep.get("suggest") or {}).get("t0")
+            if rep["code"] in ("speech_overlap", "overlap") and at is not None and at - t_first <= FRESH_S:
+                why = "za konec věty" if rep["code"] == "speech_overlap" else "za předchozí efekt"
+                return tk.revised(dec, **fields(dec["form"], at)), f"Posouvám o {at - dec['t0']:.1f} s {why} – pointa je pořád čerstvá."
+            if dec["form"] + 1 < len(forms):
+                nf = fields(dec["form"] + 1, t_first)
+                late = f"Pauza je moc daleko (+{at - t_first:.1f} s), pointa by vychladla. " if at is not None else ""
+                return tk.revised(dec, **nf), f"{late}Místo toho {OP_CZ[nf['op']]} {nf['asset']['title']}."
+            return None
+
+        dec = tk.negotiate(tk.new(why=why, priority=prio, **fields(0, t)), d.check, revise)
+        if dec:
+            d.apply(dec)
+        return dec
+
+    # ------------------------------------------------------------------ the user's rules (PRAVIDLA_STRIHU.txt)
+    def rules_pass(self):
+        """Find the moments the user's rules describe: a phrase said in a sentence (+ shouting / a fight if the rule
+        wants it), each rule at most once per its 'jak často'. Zooms and glitches go in now, before the motion pass."""
+        d = self.d
+        if not self.rules:
+            return
+        last, count, taken = {}, {}, []
+        for c in d.clips:
+            if c["kind"] != "talk":
+                continue
+            for ln in c.get("lines", []):
+                if not c["src_in"] <= ln["t"] - 0.1 < c["src_out"]:
+                    continue
+                t = d.t_out(c, ln["t"])
+                fight = sum(1 for h in d.snd[c["take"]]["hits"] if ln["s"] - 3 < h[0] < ln["t"] + 2) >= 2
+                for r in self.rules:
+                    ph = match(r, ln["text"], ln["exc"] > 1.2, fight)
+                    if not ph:
+                        continue
+                    if t - last.get(r["name"], -1e9) < (r.get("every") or self.st.get("meme_gap", 40)) or \
+                            any(abs(t - x) < 3 for x in taken):
+                        break                           # one rule per sentence; too soon after the last one
+                    first = plain(ph).split()[0]
+                    w = next((w for w in ln["words"] if first in plain(w["w"]) and c["src_in"] <= w["s"] < c["src_out"]), None)
+                    m = {"rule": r, "phrase": ph, "c": c, "t": t, "t_word": d.t_out(c, w["s"]) if w else t,
+                         "n": count.get(r["name"], 0)}
+                    count[r["name"]], last[r["name"]] = m["n"] + 1, t
+                    taken.append(t)
+                    self.moments.append(m)
+                    if r.get("zoom") in ("silny", "jemny"):
+                        rel = ((w["s"] if w else ln["t"] - 0.1) - c["src_in"]) / c["speed"]
+                        c["motion"].setdefault("punch", []).append(
+                            {"t": round(max(0.0, rel - 0.04), 3), "z": 1.34 if r["zoom"] == "silny" else 1.2, "d": 0.14})
+                        self._rule_zooms.append(m["t_word"])
+                    if r.get("effect") == "glitch":
+                        c["fx"].append({"type": "glitch", "t": w["s"] if w else ln["s"]})
+                    break
+        d.log(f"Pravidla střihu: {len(self.rules)} pravidel, {len(self.moments)} míst – "
+              + ", ".join(f"{k} {v}×" for k, v in count.items()))
+
+    def _rule_meme(self, m, vids, snd, online):
+        d, r = self.d, m["rule"]
+        at = m["t_word"] if r.get("when") == "hned" else m["t"]
+        quiet = 0.6 if r.get("when") == "v pauze" else 0.0
+        names = r.get("memes", [])
+        names = names[m["n"] % len(names):] + names[:m["n"] % len(names)] if names else []   # they take turns
+        gap = d.next_speech(at) - at
+        L = r.get("length")
+        img_dur = L if isinstance(L, float) else max(1.6, min(3.0, gap)) if L == "next" else max(1.6, min(2.2, gap + 0.4))
+        pics = d.meme_names()
+        forms = []
+        for name in names:
+            n = plain(name)
+            v = next((v for v in vids.values() if n == plain(v["title"])), None) or \
+                next((v for v in vids.values() if n in plain(v["title"])), None)
+            if v:
+                forms.append(("vmeme", v, L if isinstance(L, float) else max(2.0, v["dur"]), 1.5))
+                continue
+            k = next((k for k, t in pics if n == plain(t)), None) or next((k for k, t in pics if n in plain(t)), None)
+            if k and (online or d.lib.get("images")):
+                forms.append(("meme", k, img_dur, min(img_dur, 1.3)))
+        fx = FX_RULE.get(r.get("effect"))
+        if fx:
+            forms.append(("fxmeme", fx[0], fx[1], fx[1]))
+        if not forms:
+            if names:
+                d.log(f"Pravidlo [{r['name']}]: žádný z memů {', '.join(names)} není v asset packu.", "warn")
+            return
+        why = f"pravidlo [{r['name']}]: „{m['phrase']}“"
+        dec = self._place(m["c"], at, forms, snd, why, 5, quiet)
+        if dec:
+            d.log(f"{why} → {OP_CZ[dec['op']]} {dec['asset']['title']}")
 
     def _move_only(self, dec, rep):
         """A picture of a person: moved a little if something is in the way, otherwise left out."""
@@ -448,6 +541,17 @@ class Producer:
     def sound_design(self):
         d, FPS = self.d, self.fps
         soft = jumps = 0
+        for m in self.moments:                          # the user's rules: their sound, exactly on their moment
+            names = m["rule"].get("sfx") or []
+            if not names:
+                continue
+            name = plain(names[m["n"] % len(names)])
+            f = min((s for s in d.lib["sfx"] if name in plain(s["name"]) and s["name"] not in self.L["sfx_bad"]),
+                    key=lambda s: len(s["name"]), default=None)  # "Airhorn.mp3", not "Sad Violin Airhorn – MLG…"
+            if f:
+                t = m["t_word"] if m["rule"].get("when") == "hned" else m["t"]
+                d.sfx.append({"kind": "rule", "t": round(t, 3), "gain": -10, "why": f"pravidlo [{m['rule']['name']}]",
+                              "prio": 5, "path": f["path"], "name": f["name"]})
         last_riser = -99.0
         hyper = self.st.get("event_sfx", 0) >= 1
         for c in d.clips:
@@ -483,7 +587,7 @@ class Producer:
             if o["kind"] != "vmeme":                    # a video meme brings its own sound
                 self.add_sfx("pop", o["t0"], -13, o["title"], 4)
         # a joke sound with no picture feels random (customer feedback): Hyper only, on moments the AI confirmed
-        for c in d.clips if hyper else []:
+        for c in d.clips if hyper and not self.rules else []:
             for e in c.get("events", []):
                 if e.get("event") and e.get("meme") and not e.get("covered") and c["src_in"] <= e["t"] - 0.1 < c["src_out"]:
                     self.add_sfx("ev:" + e["event"], d.t_out(c, e["t"] - 0.05), -10, e["event"], 3)
@@ -522,12 +626,17 @@ class Producer:
         cands = sorted(((score.get(c["story"], 0), d.t_out(c, p["t"])) for c in d.clips if c["kind"] == "talk"
                         for p in c["punch"] if p["strong"] and c["src_in"] <= p["t"] < c["src_out"]
                         and score.get(c["story"], 0) >= DROP_SCORE), reverse=True)
-        gap, done = self.st.get("meme_gap", 40) * 1.5, []
-        for sc, tp in cands:
+        if self.rules:                                  # the user's rules say where the music stops
+            cands = [(1.0, m["t_word"], m["rule"]["music"]) for m in self.moments if m["rule"].get("music") in ("stopka", "ztlumit")]
+        else:
+            cands = [(sc, tp, "stopka") for sc, tp in cands]
+        gap, done = (0 if self.rules else self.st.get("meme_gap", 40) * 1.5), []
+        for sc, tp, how in cands:
             if any(abs(tp - x) < gap for x in done) or any(a <= tp <= b for a, b in own_sound):
                 continue                                # a meme with its own sound already moves the music aside
-            dec = tk.new("mdrop", tp - 0.45, tp + 1.4, {"id": "", "title": ""},
-                         f"pointa silného příběhu (skóre {sc:.2f}) – ticho před vtipem", 2, volume_db=-40, punch=round(tp, 3))
+            why = "podle tvého pravidla" if self.rules else f"pointa silného příběhu (skóre {sc:.2f})"
+            dec = tk.new("mdrop", tp - 0.45, tp + 1.4, {"id": "", "title": ""}, f"{why} – ticho před vtipem", 2,
+                         volume_db=-40 if how == "stopka" else -10, punch=round(tp, 3))
             if tk.negotiate(dec, d.check, lambda dec, rep: None):
                 d.apply(dec)
                 done.append(tp)
