@@ -140,15 +140,17 @@ class Producer:
         return BREATH_S if s.get("punch") and run[-1]["id"] == s["punch"] else 0.0
 
     def cards(self):
-        """A short video card between stories far apart in the recording (Dynamic / Hyper)."""
+        """A time card ('5 Minutes Later') where the recording jumps: between stories far apart (Dynamic / Hyper), and
+        in a channel's style also inside a story when boring play was cut out (card_gap: the jump that earns a card)."""
         d, FPS = self.d, self.fps
         if not (self.o["web_media"] and self.st.get("event_sfx", 0) >= 0.6 and d.lib.get("videos")):
             return
+        min_gap, every, inside = self.st.get("card_gap", 300), self.st.get("card_every", 150), self.st.get("card_inside", False)
         out, last_t, t = [], -999.0, 0.0
         for i, c in enumerate(d.clips):
             prev = d.clips[i - 1] if i else None
-            if prev and c.get("story_start") and prev["kind"] not in ("card", "hook") and c["take"] == prev["take"] \
-                    and c["src_in"] - prev["src_out"] > 300 and t - last_t > 150:
+            if prev and (c.get("story_start") or inside) and prev["kind"] not in ("card", "hook") and c["take"] == prev["take"] \
+                    and c["src_in"] - prev["src_out"] > min_gap and t - last_t > every:
                 v = d.card(c["src_in"] - prev["src_out"])
                 if v:
                     dur = d.duration(v["path"]) or 0.0
@@ -194,7 +196,17 @@ class Producer:
                 hold = min(1.4, c["src_out"] - w["s"] - 0.5)
                 c["motion"].setdefault("focus", []).append({"t": rel, "hold": round(hold, 2), "z": 2.0, "x": spot[0], "y": spot[1]})
                 last_f = t
-        cam_run = 0.0
+        cam_run, allowed = 0.0, None
+        if self.st.get("react_every"):                  # a channel's style: the strongest reactions only, spaced out
+            score = {x["id"]: x.get("score", 0) for x in d.stories}
+            base = [c for c in d.clips if c["kind"] in ("talk", "hook") and 1.2 <= c["frames"] / FPS <= 8
+                    and any(p["z"] > 1.25 for p in c["motion"].get("punch", []))]
+            allowed, taken = set(), []
+            for c in sorted(base, key=lambda c: -score.get(c["story"], 0)):
+                t = c["start"] / FPS
+                if all(abs(t - x) >= self.st["react_every"] for x in taken):
+                    allowed.add(c["id"])
+                    taken.append(t)
         for c in d.clips:                               # dual screen: cut it into two shots, game / camera
             lay = d.lay(c)
             if not lay.get("cam") or c["kind"] == "card":
@@ -204,6 +216,7 @@ class Producer:
             react = c["kind"] in ("talk", "hook") and 1.2 <= c["frames"] / FPS <= 8 \
                 and any(p["z"] > 1.25 for p in c["motion"].get("punch", []))
             react = react and cam_run < 6                   # a reaction, not a talking head
+            react = react and (allowed is None or c["id"] in allowed)
             if lay.get("type") == "corner":                 # the camera is already in the picture, in its corner
                 big = lay["cam"][2] - lay["cam"][0] >= 0.3      # smaller would be blurry full screen
                 c["shot"] = "cam" if react and big else None
@@ -417,6 +430,8 @@ class Producer:
                 f["volume_db"] = -6
             elif op == "meme":
                 f["asset"] = {"id": what, "title": what, "avoid": sorted(bad_memes)}
+                if self.st.get("meme_place") == "cam" and c.get("shot") == "pip":
+                    f["place"] = "cam"              # a channel's style: the meme takes the camera window's place
             else:
                 f["asset"] = {"id": what, "title": what.upper(), "path": (snd.get(what) or {}).get("path")}
                 f["draw"] = self._fx_draw(what, snd.get(what))

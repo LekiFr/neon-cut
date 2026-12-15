@@ -70,11 +70,21 @@ if lay.get("type") == "corner" and lay.get("cam"):
 edges = [0.0] + cuts + [dur]
 shorts = [(a, b) for a, b in zip(edges, edges[1:]) if 0.4 <= b - a <= 5 and not any(abs(a - x["t"]) < 0.5 for x in inserts)]
 cards = []
-if shorts and ai.mmproj() and ai.start(lambda *a, **k: None):
+import os  # noqa: E402
+# NO_AI=1: a second scan must never start the AI server the channel analysis is using (same port, it would kill it)
+if shorts and not os.environ.get("NO_AI") and ai.mmproj() and ai.start(lambda *a, **k: None):
     tmp = out / "_f.jpg"
     for a, b in shorts:
         subprocess.run([FF, "-v", "error", "-y", "-ss", f"{(a + b) / 2:.2f}", "-i", str(src), "-frames:v", "1", "-vf", "scale=384:-2", str(tmp)])
-        lo = ai.see_en(tmp, "Is this a screenshot of video game gameplay?")      # measured: asking "is it a meme" fails
+        lo = None
+        for attempt in range(3):                       # the AI server can restart under us: wait, retry, never crash
+            try:
+                lo = ai.see_en(tmp, "Is this a screenshot of video game gameplay?")   # measured: "is it a meme" fails
+                break
+            except Exception:
+                import time  # noqa: E402
+                time.sleep(10)
+                ai.start(lambda *a, **k: None)
         if lo is not None and ai.sig(lo, 1) < 0.5:
             cards.append({"t": round(a, 2), "dur": round(b - a, 2), "kind": "vložený záběr (ne hra)"})
     tmp.unlink(missing_ok=True)

@@ -106,6 +106,11 @@ def sticker(o, idx, cur, off, end, k):
         pre = f"fps={FPS},scale=w=-2:h={int(420 * k)},"
         sc = f"scale=w='trunc(iw*max(0.05,{back})/2)*2':h=-2:eval=frame"
         x, y = f"W-w-{int(50 * k)}", f"H-h-{int(150 * k)}"
+    elif o["kind"] == "meme" and o.get("box"):     # in the camera window's place (a channel's style)
+        bx, by, bw = o["box"]
+        pre = f"scale=w={max(2, int(bw * 1920 * k) // 2 * 2)}:h=-2,"
+        sc = f"scale=w='trunc(iw*max(0.05,{back})/2)*2':h=-2:eval=frame"
+        x, y = f"{bx:.4f}*W", f"{by:.4f}*H"
     elif o["kind"] == "meme":
         pre = f"scale=w=-2:h={int(620 * k)},"
         sc = f"scale=w='trunc(iw*max(0.05,{back})/2)*2':h=-2:eval=frame"

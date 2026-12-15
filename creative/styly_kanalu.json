@@ -1,1 +1,57 @@
-{}
+{
+ "WedryLP": {
+  "popis": "Čistý let's play: kamera vpravo nahoře, reakce přes celou obrazovku ~1×/min, memy v okénku kamery, časové karty, bez hudebního podkladu, bez zpomalovaček.",
+  "style": "dynamic",
+  "refs": [
+   "",
+   "",
+   ""
+  ],
+  "options": {
+   "captions_mode": "off",
+   "effects": false,
+   "web_media": true,
+   "cold_open": true,
+   "music": false,
+   "cam_x": 0.7,
+   "cam_y": 0.0,
+   "cam_w": 0.3,
+   "cam_border": false
+  },
+  "knobs": {
+   "react_every": 30,
+   "punch_per_min": 3.0,
+   "sfx_per_min": 2.5,
+   "meme_place": "cam",
+   "meme_gap": 60,
+   "card_inside": true,
+   "card_gap": 120,
+   "card_every": 600,
+   "max_shot": 16,
+   "pause": 0.45
+  },
+  "mereni": {
+   "zdroj": "8 videí, z toho 3 díly 7 Days to Die (2 h)",
+   "strihu_za_min_7dtd": [
+    8.9,
+    11.0,
+    12.8
+   ],
+   "zaber_median_s": 2.7,
+   "vlozky_za_min": [
+    1.0,
+    1.6
+   ],
+   "ticho": 0.01,
+   "hudba_u_vlozek": 0.47,
+   "kamera": [
+    0.75,
+    0.0,
+    1.0,
+    0.37
+   ],
+   "uvod": "teaser akce, reakce, logo hry, premisa (komentář diváka)",
+   "konec": "~30 s loučení na kameře, koncová obrazovka ~20 s"
+  }
+ }
+}

@@ -281,6 +281,9 @@ class Editor:
             return a
         if op in ("meme", "person"):
             self.overlays.append({"kind": op, "path": a["path"], "t0": round(s, 3), "t1": round(f["t1"], 3), "title": a["title"]})
+            pip = (self._clip(dec["clip"]) or {}).get("pip") if dec.get("place") == "cam" else None
+            if pip:                                     # into the camera window: its place and width
+                self.overlays[-1]["box"] = [pip.get("cam_x", 0.0125), pip.get("cam_y", 0.022), pip.get("cam_w", 0.3)]
             if a.get("credit"):
                 self.credits.append(a["credit"])
         elif op == "vmeme":

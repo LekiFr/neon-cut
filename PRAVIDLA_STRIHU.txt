@@ -58,8 +58,9 @@ kdy: v pauze
 jak často: 120
 
 [CHLUBENÍ]
-slova: jsem nejlepší, jsem pán, easy, ez, gold, diamant, jsem bůh
-nesmí: nejsem
+# „easy“ sem nepatří: slovensky „easy, easy“ = v klidu (test 15. 12.: 2 špatné memy)
+slova: jsem nejlepší, som najlepší, najväčší, největší, profi, jsem pán, som pán, gold, diamant, jsem bůh
+nesmí: nejsem, nie som
 meme: Giga Chad, Gus Fring we are not the same, Cool Cat Stroll
 sfx: mlg, airhorn
 zoom: silný
