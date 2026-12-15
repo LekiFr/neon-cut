@@ -236,6 +236,7 @@ def _render(p, tl, preview):
     p.set(**{"preview" if preview else "output": out.name, "rendered": time.time()})
     if not preview:
         p.set(qc=qc(out, tl), youtube=youtube(p, tl))
+        p.progress("thumbs", 0, "Náhledové obrázky: hledám momenty")   # its own clock starts now, not at its first picture
         try:                                        # thumbnails come with every final (a failure never costs the video)
             thumbnail.make(p)
         except Exception as e:
