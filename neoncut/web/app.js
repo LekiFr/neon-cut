@@ -47,6 +47,8 @@ function renderOpts() {
     const voice = ["voice_isolation", "Oddělit hlas od zvuku hry (přesnější přepis, analýza ~2× delší)", [[false, "Ne"], [true, "Ano"]]];
     const list = box.dataset.scope === "review" ? [["style", "Styl", Object.entries(META.styles).map(([k, v]) => [k, v.label])], lay, ...OPTS]
                                                 : [trial, lang, lay, voice, ...OPTS];   // language only before the analysis (it drives the transcript)
+    const chans = Object.keys(META.channels || {});
+    if (chans.length) list.unshift(["channel", "Styl kanálu (nastaví celý střih jako jeho střihač)", [["", "Žádný"], ...chans.map(c => [c, c])]]);
     box.innerHTML = list.map(([k, label, vals]) => `<div class="opt"><label>${label}</label><div class="seg">${vals.map(([v, t]) =>
       `<button class="${String(optVal(k)) === String(v) ? "on" : ""}" onclick='setOpt(${JSON.stringify(k)}, ${JSON.stringify(v)}, "${box.dataset.scope}")'>${t}</button>`).join("")}</div></div>`).join("")
       + refsBlock(box.dataset.scope) + camBlock(box.dataset.scope);
@@ -144,6 +146,13 @@ function setRef(i, v, scope) {
   setOpt("refs", refs, scope);
 }
 async function setOpt(k, v, scope) {
+  const ch = k === "channel" && v ? META.channels[v] : null;       // a channel's style sets the whole cut at once
+  if (ch) {
+    const all = {channel: v, style: ch.style, refs: ch.refs, ref_mode: "niche", ...ch.options};
+    if (scope === "setup" && (!P || !P.footage_dir)) { Object.assign(setupOpts, all); setupStyle = ch.style; if (P) P.opts = null; renderSetup(); }
+    else { P = await api(`/api/p/${PID}/options`, all); renderOpts(); }
+    return toast(`Styl ${v}: ${ch.popis || ""}`.slice(0, 160));
+  }
   if (scope === "setup" && (!P || !P.footage_dir)) { setupOpts[k] = v; if (P) P.opts = null; }
   else { P = await api(`/api/p/${PID}/options`, {[k]: v}); }
   renderOpts();
@@ -353,6 +362,7 @@ async function renderTalk() {
   talkFor = key;
   let d;
   try { d = await (await fetch(`/files/${PID}/dialog.json?v=${Math.round(P.rendered || 0)}`)).json(); } catch (e) { return; }
+  renderApprove(d);
   const who = {"producent": "PRODUCENT", "střihač": "STŘIHAČ"};
   const xs = d.items.filter(x => x.revisions || x.status !== "done")
     .sort((a, b) => (b.status === "unresolved") - (a.status === "unresolved") || a.t - b.t).slice(0, 200);
@@ -360,6 +370,29 @@ async function renderTalk() {
     <b>${fmt(x.t)}</b> <span class="muted small">${{done: "upraveno", dropped: "vypuštěno", unresolved: "NEVYŘEŠENO"}[x.status]}</span>
     ${x.talk.map(([w, m]) => `<div><i>${who[w] || w}:</i> ${esc(m)}</div>`).join("")}</div>`).join("")
     : '<span class="muted small">Všechno prošlo napoprvé.</span>';
+}
+let apItems = [];
+function renderApprove(d) {
+  if (d) apItems = d.items.filter(x => x.status === "done" && x.final && (["meme", "vmeme", "person", "fxmeme", "mdrop"].includes(x.final.op)
+    || x.final.op === "sfx" && /^(ev:|rule)/.test(x.final.kind || ""))).sort((a, b) => a.final.t0 - b.final.t0);
+  const ap = P.approvals || {}, n = v => apItems.filter(x => ap[x.id] === v).length, wait = apItems.length - n(true) - n(false);
+  const what = {meme: "Mem", vmeme: "Video mem", person: "Obrázek", fxmeme: "Efekt", mdrop: "Stopka hudby", sfx: "Zvuk"};
+  $("#apSum").innerHTML = apItems.length ? `<div class="small"><b class="ok">${n(true)} ✓</b> · <b class="bad">${n(false)} ✗</b> · ${wait} čeká</div>` : "";
+  $("#apList").innerHTML = apItems.map(x => `<div class="tk ap ${ap[x.id] === true ? "yes" : ap[x.id] === false ? "no" : ""}">
+    <b onclick="$('#video').currentTime=${x.final.t0}">${fmt(x.final.t0)}</b> ${what[x.final.op] || x.final.op}: <b>${esc(x.final.asset || "")}</b>
+    <div class="muted small">${esc(x.final.why || "")}</div>
+    <span class="apb"><button class="btn small" onclick="approveIt('${x.id}', true)">✓</button><button class="btn small" onclick="approveIt('${x.id}', false)">✗</button></span></div>`).join("")
+    || '<span class="muted small">Zatím nic ke schválení – vznikne při dalším „Náhled znovu“.</span>';
+}
+async function approveIt(id, ok) {
+  try { P = await api(`/api/p/${PID}/approve`, {id, ok}); } catch (e) { return; }
+  renderApprove(); drawTimeline(); if (!ok) toast("Vyhozeno ze střihu – program si to pamatuje");
+}
+async function finalApproved() {
+  const ap = P.approvals || {}, wait = apItems.filter(x => !(x.id in ap)).length;
+  if (wait && !confirm(`${wait} položek jsi ještě neprošel. Vyrenderovat finál i tak (nechají se, jak jsou)?`)) return;
+  askNotify(); $("#log").innerHTML = ""; videoWhich = "output";
+  P = await api(`/api/p/${PID}/edit`, {preview: false, manual: true}); show("work");
 }
 async function sendFeedback(verdict) {
   const text = $("#fbText").value.trim();

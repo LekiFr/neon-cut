@@ -69,8 +69,9 @@ def relink(p, tl):
 
 
 def style_for(p, o):
-    """The style with what the user's feedback taught on top."""
-    return learn.tuned(_base_style(p, o))
+    """The style (+ the chosen channel's knobs) with what the user's feedback taught on top."""
+    from creative.channels import knobs
+    return learn.tuned(knobs(_base_style(p, o), o.get("channel")))
 
 
 def _base_style(p, o):
@@ -177,7 +178,7 @@ def edit(p, preview=False, manual=False):
     p.plan(([] if manual and tl0 else [("edit", om)]) + [("mix", om), ("render", om)] + ([] if preview else [("thumbs", 1)]),
            "render_preview" if preview else "render_cbr" if str(o.get("bitrate")).endswith("cbr") else "render")
     if manual and st.get("timeline"):              # Střižna: render the user's own changes, no automatic re-edit
-        p.log(f"Render s ručními úpravami ze Střižny ({st.get('manual', 0)} úprav).")
+        p.log(f"Render schváleného střihu ({st.get('manual', 0)} zamítnutých / ručních úprav).")
         relink(p, st["timeline"])
         return _render(p, st["timeline"], preview)
     sty = style_for(p, o)
@@ -209,7 +210,7 @@ def edit(p, preview=False, manual=False):
           f"{talk['unresolved']} nevyřešeno ({talk['seconds']} s).")
     for x in talk["problems"]:
         p.log(f"Nevyřešeno v {mmss(x['t'])} ({x['op']}): {x['problem']} – nechal jsem to bez efektu.", "warn")
-    p.set(timeline=tl, timeline_auto=None, manual=0, dialog=talk)   # a new automatic cut replaces the Střižna changes
+    p.set(timeline=tl, timeline_auto=None, manual=0, dialog=talk, approvals={})   # a new automatic cut replaces the Střižna changes
     p.save()
     _render(p, tl, preview)
 

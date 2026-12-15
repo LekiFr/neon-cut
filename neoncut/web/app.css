@@ -133,3 +133,4 @@ pre{white-space:pre-wrap;background:#05050a;border:1px solid var(--line);border-
 .tk{border-top:1px solid var(--line);padding:8px 4px;font-size:13px;cursor:pointer}.tk:hover{background:var(--bg2)}
 .tk i{font-style:normal;color:var(--lo);font-size:11px;letter-spacing:.04em}.tk.unresolved b{color:var(--bad)}
 .eta{font:700 22px/1.2 inherit;color:var(--hi);margin:-6px 0 18px;font-variant-numeric:tabular-nums}
+.ap{position:relative;padding-right:90px}.ap .apb{position:absolute;right:4px;top:8px;display:flex;gap:4px}.ap.yes{border-left:3px solid var(--ok)}.ap.no{border-left:3px solid var(--bad);opacity:.55}

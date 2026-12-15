@@ -52,6 +52,7 @@ DEFAULTS = {
     "bitrate": "30000cbr",           # final video: exactly 30 000 kbit/s H.264 (user default) | "auto" | "30000" (Quick Sync)
     "res": 1080,                     # final export height: 1080 or 1440 (YouTube then uses its better VP9 encode)
     "target_minutes": 0,             # 0 = automatic
+    "channel": "",                   # style of a YouTube channel from creative/styly_kanalu.json ("" = none)
     "refs": ["", "", ""],            # reference video / channel links: copy their editing style, never content
     "ref_mode": "niche",             # niche (3 videos of the same kind) | creator (one channel, his last 3 videos)
     "whisper_model": "large-v3-turbo",

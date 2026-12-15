@@ -77,7 +77,7 @@ class Talk:
 
     def _end(self, rec, dec, status):
         rec["status"] = status
-        rec["final"] = {k: dec.get(k) for k in ("op", "t0", "t1", "volume_db", "priority")} | \
+        rec["final"] = {k: dec.get(k) for k in ("op", "t0", "t1", "volume_db", "priority", "why", "kind")} | \
             {"asset": (dec.get("asset") or {}).get("title") or (dec.get("asset") or {}).get("id")}
         self.items.append(rec)
         return dec if status == "done" else None

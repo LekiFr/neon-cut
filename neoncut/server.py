@@ -152,7 +152,9 @@ class Handler(BaseHTTPRequestHandler):
             if parts[:2] == ["api", "projects"]:
                 return self._send(200, Project.list_all())
             if parts[:2] == ["api", "settings"]:
-                return self._send(200, {"settings": load_settings(), "defaults": DEFAULTS, "styles": STYLES})
+                from creative.channels import library
+                return self._send(200, {"settings": load_settings(), "defaults": DEFAULTS, "styles": STYLES,
+                                        "channels": library()})
             if parts[:2] == ["api", "pick"]:
                 q = urllib.parse.parse_qs(u.query)
                 kind = q.get("kind", ["folder"])[0]
@@ -295,6 +297,22 @@ class Handler(BaseHTTPRequestHandler):
                 p.state.setdefault("feedback", []).append(e)
                 p.save()
                 learn.note(dict(e, project=p.id, name=p.state.get("name")))
+            elif act == "approve":                         # ✓ / ✗ on one decision before the final
+                from . import approve
+                items = json.loads((p.dir / "dialog.json").read_text(encoding="utf-8"))["items"]
+                it = next((x for x in items if x["id"] == b.get("id")), None)
+                if not it or not approve.approvable(it) or not p.state.get("timeline"):
+                    return self._send(400, {"error": "Tohle rozhodnutí už ve střihu není."})
+                ap = p.state.setdefault("approvals", {})
+                if not b.get("ok") and ap.get(it["id"]) is not False:
+                    track, gone = approve.remove(p.state["timeline"], it)
+                    if track and gone:
+                        learn.record({"op": "del", "track": track}, gone, None)     # the program learns from the ✗
+                    p.state["manual"] = p.state.get("manual", 0) + 1
+                elif b.get("ok") and ap.get(it["id"]) is False:
+                    return self._send(400, {"error": "Zamítnuté už je ze střihu venku – vrátí ho nový „Náhled znovu“."})
+                ap[it["id"]] = bool(b.get("ok"))
+                p.save()
             elif act == "rename":
                 p.state["name"] = b.get("name") or p.state["name"]
                 p.save()
