@@ -29,9 +29,11 @@ def seen(frame, pic):
     im = cv2.imdecode(np.fromfile(str(pic), np.uint8), cv2.IMREAD_UNCHANGED)
     if fr is None or im is None:
         return 0.0
-    if im.ndim == 3 and im.shape[2] == 4:            # transparent sticker: on grey, as good as any background
-        a = im[..., 3:4] / 255.0
-        im = (im[..., :3] * a + 128 * (1 - a)).astype(np.uint8)
+    if im.ndim == 3 and im.shape[2] == 4:            # a sticker: only its opaque part (the pad and shadow show the game)
+        ys, xs = np.where(im[..., 3] > 250)
+        if len(ys):
+            im = im[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        im = im[..., :3]
     im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY) if im.ndim == 3 else im
     best = 0.0
     for w in np.linspace(0.12, 0.6, 17) * fr.shape[1]:
