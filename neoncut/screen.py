@@ -1,4 +1,4 @@
-"""What happens ON SCREEN, not only in the talk: a win, a kill, a death, a menu / lobby. One frame every 5 s, asked
+"""What happens ON SCREEN, not only in the talk: a death (wins, kills, menus: see moments). One frame every 10 s, asked
 the vision model four yes/no questions (the image is encoded once, the questions reuse it).
 A silent win or kill becomes a highlight; a story spent in the lobby / menus loses rank."""
 import json
@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import ai, media
 
-EVERY = 5.0
+EVERY = 10.0       # deaths stay on screen 10 s+ ("YOU PLACED", spectating): every 10 s finds the same 7 of 7
 # one question per frame (the image is the slow part: ~5 s on CPU), the answer's letter probabilities give all four
 ASK = ("Look at this video game screenshot. Answer with ONE letter:\n"
        "W = a victory / win screen (e.g. VICTORY ROYALE, #1, YOU WIN)\n"
