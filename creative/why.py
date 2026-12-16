@@ -84,9 +84,10 @@ def review(d, talk, fps):
         for f in m.get("focus", []):
             w = _word_near(c, src(f["t"]), 0.05)
             t = t0 + f["t"]
-            ok = bool(w and w.get("hud"))
-            if ask("zoom HUD", t, f"zoom na HUD v {mmss(t)}",
-                   f"mluví o „{w['w']}“ a AI to vidí na obrazovce" if ok else "AI to na obrazovce neviděla", ok):
+            ok = bool(w and (w.get("hud") or w.get("look")))
+            if ask("zoom HUD", t, f"zoom v {mmss(t)} na " + ("hráče" if w and w.get("look") else "HUD"),
+                   (f"mluví s/o „{w['w']}“ a jeho postava je vidět" if w.get("look") else
+                    f"mluví o „{w['w']}“ a AI to vidí na obrazovce") if ok else "na obrazovce to není", ok):
                 keep.append(f)
         if "focus" in m:
             m["focus"] = keep

@@ -98,15 +98,6 @@ def apply(stories, take, marks, log=print):
     return ev
 
 
-if __name__ == "__main__":
-    M = lambda t, **k: {"t": t, "win": -5, "kill": -5, "dead": k.get("dead", -5), "menu": -5}
-    marks = [M(0), M(100, dead=4), M(105, dead=4), M(140, dead=4), M(300), M(400, dead=6)]
-    assert [e["t"] for e in moments(marks)] == [100, 400], moments(marks)
-    st = [{"id": "s0", "take": "t", "kind": "talk", "s": 80, "e": 101, "score": 0.5}]
-    apply(st, "t", marks, log=lambda *a: None)
-    assert st[0]["score"] == 0.65 and any(s.get("title") == "Smrt" for s in st), st
-    print("screen ok")
-
 
 HUD_YES = 1.0       # log-odds: ~73 % sure the HUD element is in the frame
 
@@ -140,3 +131,87 @@ def hud(p, log=print):
             im.crop((int(box[0] * W), int(box[1] * H), int(box[2] * W), int(box[3] * H))).save(crop, quality=90)
             lo = ai.see_en(str(crop), f"Is this part of an active video game match screen, showing {q}?")
         w["hud"] = lo is not None and lo >= HUD_YES
+
+
+TAG_EVERY = 400.0   # the squad list (bottom-left) is read this often to learn the players' names
+_ocr = None
+
+
+def _read(image):
+    """[(text, x, y)] centres (0–1) of the text OCR finds in a frame (rapidocr, offline)."""
+    global _ocr
+    if _ocr is None:
+        from rapidocr_onnxruntime import RapidOCR
+        _ocr = RapidOCR()
+    from PIL import Image
+    W, H = Image.open(image).size
+    r, _ = _ocr(str(image))
+    return [(t, sum(p[0] for p in b) / 4 / W, sum(p[1] for p in b) / 4 / H) for b, t, sc in (r or []) if sc > 0.8]
+
+
+def _tag(t):
+    import re
+    return re.sub(r"[^a-z0-9_]", "", t.lower())
+
+
+def tag_spot(found, name):
+    """Where the player `name` stands: his floating name tag, not the squad list, an off-screen arrow at the edge or
+    the kill feed. The zoom centre is a bit under the tag: the tag and the character together."""
+    for t, x, y in found:
+        k = _tag(t)
+        if k.startswith(name[:6]) and len(k) <= len(name) + 3 and 0.12 < x < 0.88 and y < 0.75:
+            return [round(x, 3), round(min(0.8, y + 0.22), 3)]
+    return None
+
+
+def people(p, log=print):
+    """Talking to / about a player whose character is on screen ("Dane, čau" in the lobby): word["look"] = where he
+    stands, for a zoom onto him. Names come from the squad list; the check is OCR of the frame at the word."""
+    import re
+    from creative.commands import _n
+    st = p.state
+    takes = {t["id"]: t for t in st["takes"]}
+    for t in st["takes"]:
+        if "players" in t:
+            continue
+        d = p.dir / "screen" / t["id"]
+        d.mkdir(parents=True, exist_ok=True)
+        names = set()
+        for i in range(max(1, int(t["duration"] // TAG_EVERY))):
+            f = media.thumbnail(t["path"], 30 + i * TAG_EVERY, str(d / f"squad_{i:03d}.jpg"), 1280)
+            if Path(f).exists():
+                names |= {_tag(x) for x, cx, cy in _read(f) if cx < 0.2 and cy > 0.72 and len(_tag(x)) >= 4
+                          and " " not in x.strip() and not x.isupper()}     # "READY", "Equip A Sprite": menu, not a player
+        t["players"] = sorted(names)
+        log(f"Hráči v záznamu: {', '.join(t['players']) or 'nenašel jsem'}")
+    todo = []
+    for u in st["units"]:
+        if not u.get("selected"):
+            continue
+        for w in u["words"]:
+            k = re.sub(r"\W", "", _n(w["w"]))
+            name = w["w"][:1].isupper() and next((n for n in takes[u["take"]].get("players", [])
+                                                  if len(k) >= 3 and n.startswith(k[:3])), None)   # a name: "Dane", not "lekký"
+            if name and "look" not in w:
+                todo.append((u, w, name))
+    if todo:
+        log(f"Hledám na obrazovce hráče, o kterých je řeč ({len(todo)}×)")
+    for u, w, name in todo:
+        t = takes[u["take"]]
+        f = media.thumbnail(t["path"], w["s"] + 0.2, str(p.dir / "screen" / t["id"] / f"who_{int(w['s'] * 10):07d}.jpg"), 1280)
+        w["look"] = (tag_spot(_read(f), name) or False) if Path(f).exists() else False
+
+
+if __name__ == "__main__":
+    M = lambda t, **k: {"t": t, "win": -5, "kill": -5, "dead": k.get("dead", -5), "menu": -5}
+    marks = [M(0), M(100, dead=4), M(105, dead=4), M(140, dead=4), M(300), M(400, dead=6)]
+    assert [e["t"] for e in moments(marks)] == [100, 400], moments(marks)
+    st = [{"id": "s0", "take": "t", "kind": "talk", "s": 80, "e": 101, "score": 0.5}]
+    apply(st, "t", marks, log=lambda *a: None)
+    assert st[0]["score"] == 0.65 and any(s.get("title") == "Smrt" for s in st), st
+    print("screen ok")
+    F = [("LokiFr_", 0.07, 0.78), ("danhernisvetcz", 0.07, 0.81), ("< danhernisvetcz", 0.06, 0.29),
+         ("CEDY knocked out danhernisvetcz(7) with the Last Gasp Pistol", 0.17, 0.59), ("+danhernisvetcz", 0.94, 0.67)]
+    assert tag_spot(F, "danhernisvetcz") is None                # squad list, edge arrow, kill feed: he is not on screen
+    assert tag_spot(F + [("danhernisvetcz", 0.67, 0.2)], "danhernisvetcz") == [0.67, 0.42]   # lobby: tag above him
+    print("people ok")

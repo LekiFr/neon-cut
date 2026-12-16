@@ -202,6 +202,7 @@ def edit(p, preview=False, manual=False):
             screen.hud(p, p.log)
     if own:
         ai.stop()
+    screen.people(p, p.log)                        # "Dane, čau": a zoom onto his character when he is on screen
     if st.get("assets_dir"):                       # pick up memes / sounds added to the pack since the analysis
         st["assets"] = assets.scan(assets_dir(p), lambda *a: None)
     cam_take = next((t for t in st["takes"] if (t.get("layout") or {}).get("cam")), None)

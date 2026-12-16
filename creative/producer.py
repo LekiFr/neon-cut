@@ -191,10 +191,12 @@ class Producer:
                 spot = hit and hit[0]
                 if spot:
                     spot = (g[0] + spot[0] * (g[2] - g[0]), g[1] + spot[1] * (g[3] - g[1]))
+                look = not spot and w.get("look")           # "Dane, čau": his character is on screen (screen.people)
+                spot = spot or (look and tuple(look))
                 t = d.t_out(c, w["s"])
                 if not spot or t - last_f < 8 or w["s"] < c["src_in"] or w["s"] > c["src_out"] - 1.0:
                     continue
-                if not w.get("hud"):                         # vision saw it on screen (screen.hud): not in the lobby
+                if not (w.get("hud") or look):               # seen on screen (screen.hud / people): not an empty corner
                     continue
                 rel = round(w["s"] - c["src_in"], 3)
                 c["motion"]["punch"] = [p for p in c["motion"].get("punch", []) if abs(p["t"] - rel) > 1.8]
