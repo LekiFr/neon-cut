@@ -110,7 +110,8 @@
    "cam_border": false,
    "effects": false,
    "cold_open": true,
-   "music": true
+   "music": true,
+   "target_minutes": 20
   },
   "knobs": {
    "punch_per_min": 8.0,
