@@ -15,7 +15,7 @@ import re
 import numpy as np
 
 from .memes import plan_memes
-from .protocol import OP_CZ, Talk
+from .protocol import OP_CZ, Talk, mmss
 from .rules import match, parse, plain
 
 # shortcut: Fortnite HUD positions (1080p, default HUD) – other games / HUD layouts would need their own table
@@ -265,6 +265,11 @@ class Producer:
         d.log(f"Animace: {n} punch-in zoomů, {nf} zoomů na mapu/HP/zbraň, {sum(len(c['motion']['shake']) for c in d.clips)} otřesů, "
               f"{sum(1 for c in d.clips if c['motion'].get('trans'))} přechodů, "
               f"{sum(1 for c in d.clips if c['kind'] in ('slowmo', 'replay', 'freeze'))} zpomalení/replay/freeze.")
+
+    # ------------------------------------------------------------------ last: Proč? (creative/why.py)
+    def why(self):
+        from creative.why import review
+        return review(self.d, self.talk, self.fps)
 
     # ------------------------------------------------------------------ 3. text
     def captions(self):
@@ -717,6 +722,9 @@ class Producer:
             target = min(1.0, want.get(mood, 0.5) + (0.15 if action >= 4 else 0))   # a big fight: the hardest track
             cand = sorted(cand, key=lambda m: abs(rank[m["path"]] - target))[:3]       # closest in sound, a little variety
             m = self.rng_music.choice(cand)
+            if m["mood"] != mood:                       # Proč tahle hudba? No track of this block's mood: none
+                d.log(f"Proč hudba {mmss(a)}–{mmss(b)}? Blok má náladu {mood}, v balíčku na ni nic nezbylo → bez hudby.")
+                continue
             used.add(_title(m))           # same track can sit in two folders / two qualities
             others = [x for x in cand if x["path"] != m["path"]]
 

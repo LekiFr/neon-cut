@@ -87,12 +87,13 @@ class Talk:
         return dict(dec, rev=dec["rev"] + 1, status="proposed", **changes)
 
     def summary(self):
-        n = lambda s: sum(1 for x in self.items if x["status"] == s)
-        changed = [x for x in self.items if x["revisions"] or x["status"] != "done"]
-        return {"proposals": len(self.items), "ok": sum(1 for x in self.items if x["status"] == "done" and not x["revisions"]),
-                "revised": sum(1 for x in self.items if x["status"] == "done" and x["revisions"]),
+        its = [x for x in self.items if x["op"] != "proč"]      # the Proč? answers are not decisions of the talk
+        n = lambda s: sum(1 for x in its if x["status"] == s)
+        changed = [x for x in its if x["revisions"] or x["status"] != "done"]
+        return {"proposals": len(its), "ok": sum(1 for x in its if x["status"] == "done" and not x["revisions"]),
+                "revised": sum(1 for x in its if x["status"] == "done" and x["revisions"]),
                 "dropped": n("dropped"), "unresolved": n("unresolved"),
-                "problems": [{"t": x["t"], "op": x["op"], "problem": x.get("problem")} for x in self.items if x["status"] == "unresolved"],
+                "problems": [{"t": x["t"], "op": x["op"], "problem": x.get("problem")} for x in its if x["status"] == "unresolved"],
                 "negotiated": len(changed), "seconds": round(time.monotonic() - self.t_start, 2)}
 
 

@@ -378,6 +378,7 @@ class Editor:
         self.pr.sound_design()
         self.pr.music_plan()
         self.pr.music_levels()
+        self.pr.why()                                   # every zoom, shake, meme, sound and track must say why it is there
         for c in self.clips:
             c.pop("lines", None)                        # the sentences were for the producer's rules only
         return {"clips": self.clips, "frames": self.frames, "text": self.text, "overlays": self.overlays, "looks": self.looks,
