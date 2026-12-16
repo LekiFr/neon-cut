@@ -423,12 +423,19 @@ def select(stories, units, opts, style, total):
         return plan_stories({
             "target": opts["target_minutes"] * 60, "keep": style["keep"], "cold_open": bool(opts["cold_open"]),
             "stories": [{k: s.get(k) for k in ("id", "kind", "s", "e", "score", "premise", "title")} | {"punch": bool(s["punch"])}
-                        | {"score": s["score"] - critic.dull_minus(s)}       # game logistics: a small minus
+                        | {"score": s["score"] - critic.dull_minus(s) + critic.fun_plus(s)}   # logistics −, real fun +
+                        | {"hook_score": s["score"] - critic.dull_minus(s) + critic.fun_plus(s)}   # a forced story is no teaser
                         | ({"score": max(s["score"], 1.0)} if must & set(s["units"]) else {})
                         | {"hook_words": _hook_words(s, by_id)}
                         for s in stories if not all(i in cut for i in s["units"])]})
     plan = run()
     chosen = set(plan["selected"])
+    need = {i for s in stories if s["id"] in chosen and s.get("critic", {}).get("needs") not in (None, *chosen)
+            for x in stories if x["id"] == s["critic"]["needs"] for i in x["units"]} - cut
+    if need:                                           # a story the viewer only gets with the one before: both
+        must |= need
+        plan = run()
+        chosen = set(plan["selected"])
     for s in stories:
         s["selected"] = s["id"] in chosen
         s["brain"] = plan["why"].get(s["id"], "")

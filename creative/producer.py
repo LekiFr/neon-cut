@@ -39,6 +39,10 @@ def card(tag):
             "prechod": c.get("prechod")}
 
 
+# AI memes next to the user's rules: only the sure ones (SMii7Y: "face full of a jaw" → Surprised Joey 0.76 / 11.7,
+# "he touched the egg" → Surprised Joey 0.73 / 8.5; weak pairs like "sbírat náboje" → cheers 0.76 / 5.2 stay out)
+SURE_FIT, SURE_STRENGTH = 0.71, 8.0
+
 BREATH_S = 0.3           # silence left after a punchline that ends a shot, before the cut: the joke lands
 # music levels (dB): in action, under speech, under a meme with its own sound – set by ear with the user on 12. 12.
 MUSIC_DB = {"base_db": -12.0, "speech_db": -25.0, "meme_db": -14.0}
@@ -395,13 +399,19 @@ class Producer:
         hyper = self.st.get("event_sfx", 0) >= 1
         last_form, last_fx = None, {}
         snd = {"wasted": wasted, "passed": passed, "boom": boom}
-        if any(r.get("memes") or r.get("effect") in FX_RULE for r in self.rules):
-            for m in self.moments:                      # the user's rules decide: no guessing by the AI
+        sure = any(r.get("memes") or r.get("effect") in FX_RULE for r in self.rules)
+        if sure:
+            n0 = len(d.overlays)
+            for m in self.moments:                      # the user's rules first
                 self._rule_meme(m, vids, snd, online)
-            return
+            ruled = [o["t0"] for o in d.overlays[n0:]]
         cands = sorted(((d.t_out(c, e["t"]), e, c) for c in d.clips for e in c.get("events", [])
                         if e.get("meme") and c["kind"] not in ("hook", "card") and c["src_in"] <= e["t"] - 0.1 < c["src_out"]),
                        key=lambda x: x[0])
+        if sure:                                        # next to the rules only the AI's sure picks, never near a rule meme
+            gap = self.st.get("meme_gap", 40)
+            cands = [x for x in cands if x[1].get("fit", 0) >= SURE_FIT and x[1].get("strength", 0) >= SURE_STRENGTH
+                     and all(abs(x[0] - r) >= gap for r in ruled)]
         # where and how long: strongest moments first, spacing, the pause after the line (memes.py)
         plan = plan_memes({"gap": self.st.get("meme_gap", 40), "shift": shift, "mlen": mlen, "cands": [
             {"id": i, "t": t, "strength": e.get("strength", 5.0), "fit": e.get("fit", 0.5), "meme": e["meme"],

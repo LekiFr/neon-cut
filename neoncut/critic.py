@@ -11,7 +11,9 @@ from . import ai
 PRIVATE_YES, PROMISE_YES, PAYOFF_YES, PLAN_YES = 0.3, 1.5, 1.0, 1.5
 DULL_LO, DULL_HI, DULL_W = -3.0, -1.0, 0.08   # 'dull' is a ranking, not a verdict (SMii7Y: logistics −1.6…−0.9, action
                                               # and reactions −3.9…−3.5): a small minus, never a cut
-PRIVATE_NEAR = 60.0     # private talk is a conversation: two neighbouring stories, one alone is no proof
+PRIVATE_NEAR = 60.0
+CTX_YES = 1.5
+FUN_W = 0.06            # SMii7Y: 'Police finish? Holy shit, bro!' +3.8, puzzles −3.9, but the outro gag −3.4: a tip, not a verdict     # private talk is a conversation: two neighbouring stories, one alone is no proof
 PROMISE_IN, PLAN_IN, MIN_SCORE = 180.0, 600.0, 0.3
 Q_PRIVATE = ("Je tento úsek hlavně soukromá řeč mimo hru (večírek, alkohol, škola, práce, rodina, vztahy, zdraví), "
              "kterou by youtuber do herního videa nedal?")
@@ -19,11 +21,16 @@ Q_PROMISE = "Ohlašuje hráč v tomto úseku, že hned potom něco udělá nebo 
 Q_PLAN = "Říká tu hráč divákům, o čem bude dnešní video (plán dílu, co nás čeká)?"
 Q_DULL = ("Je tento úsek hlavně řešení hry (kam jít, co kam dát, jaký předmět hledat, co zmáčknout) bez vtipu, "
           "napětí nebo silné reakce, takže by diváka, který hru nezná, nudil?")
+Q_FUN = "Je tento úsek pro diváka gaming videa opravdu vtipný nebo napínavý (pointa, silná reakce, překvapení)?"
+Q_CTX = ("Úsek A je v záznamu těsně před úsekem B. Navazuje B na něco z A tak, že by divák bez A nepochopil, "
+         "o čem B je (zmíněný předmět, otázka, situace)?")
+CTX_IN = 120.0          # A at most this long before B
 Q_PAYOFF = "Je úsek B splněním toho, co hráč ohlásil v úseku A (B je to slíbené hodnocení, test, výzva…)?"
 
 
 def _t(s, n=700, end=False):
-    return s["text"][-n:] if end else s["text"][:n]
+    t = s.get("text") or ""
+    return t[-n:] if end else t[:n]
 
 
 def review(stories, log=print):
@@ -41,6 +48,23 @@ def review(stories, log=print):
     dull = [s for s in stories if "critic" in s and "dull" not in s["critic"] and s["score"] >= MIN_SCORE and s.get("kind") == "talk"]
     for s in dull:                                  # asked of older analyses too (a newer question)
         s["critic"]["dull"] = round(ai.yes(f"Úsek hrubého záznamu: {_t(s)}", Q_DULL), 2)
+    talk = sorted([s for s in stories if s.get("kind") == "talk"], key=lambda s: s["score"])
+    med = talk[len(talk) // 2]["score"] if talk else 0
+    for s in stories:                               # the bigger model's own view of the better half (newer questions)
+        c = s.get("critic")
+        if c is None or s.get("kind") != "talk" or s["score"] < med:
+            continue
+        if "fun" not in c:
+            c["fun"] = round(ai.yes(f"Úsek hrubého záznamu: {_t(s)}", Q_FUN), 2)
+        if "needs" not in c:
+            prev = max((x for x in stories if x["take"] == s["take"] and x["e"] <= s["s"] and s["s"] - x["e"] <= CTX_IN),
+                       key=lambda x: x["e"], default=None)
+            c["needs"] = None
+            if prev:
+                lo = ai.yes(f"Úsek A: {_t(prev, 400, end=True)}\n\nÚsek B: {_t(s, 400)}", Q_CTX)
+                c["needs_lo"] = round(lo, 2)
+                if lo >= CTX_YES:
+                    c["needs"] = prev["id"]
     for s in todo:
         if s["critic"]["promise"] < PROMISE_YES:
             continue
@@ -66,6 +90,11 @@ def dull_minus(s):
     return 0.0 if v is None else round(DULL_W * min(1.0, max(0.0, (v - DULL_LO) / (DULL_HI - DULL_LO))), 3)
 
 
+def fun_plus(s):
+    v = s.get("critic", {}).get("fun")
+    return 0.0 if v is None else round(FUN_W * max(-1.0, min(1.0, v / 3)), 3)
+
+
 def plan(s):
     return s.get("critic", {}).get("plan", -99) >= PLAN_YES
 
@@ -74,5 +103,6 @@ if __name__ == "__main__":
     S = lambda i, s, e, pv: {"id": i, "take": "t", "s": s, "e": e, "critic": {"private": pv}}
     st = [S("a", 0, 20, 0.5), S("b", 30, 50, 0.4), S("c", 300, 320, 0.9), S("d", 400, 420, -3)]
     assert private_ids(st) == {"a", "b"}, private_ids(st)          # c alone is no proof
+    assert fun_plus({"critic": {"fun": 3.8}}) == FUN_W and fun_plus({"critic": {"fun": -1.5}}) == -FUN_W / 2 and fun_plus({}) == 0
     assert dull_minus({"critic": {"dull": -0.9}}) == DULL_W and dull_minus({"critic": {"dull": -3.9}}) == 0 and dull_minus({}) == 0
     print("critic ok")

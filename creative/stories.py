@@ -85,17 +85,18 @@ def plan_stories(f):
             continue
         break
     hook = None
+    hs = lambda s: s.get("hook_score", s["score"])        # its own worth, not the 1.0 of a story kept for context
     if f.get("cold_open"):
         xs = order()
         t, late = 0.0, []
         for s in xs:
-            if t > 180 and s["kind"] == "talk" and s.get("punch") and s["score"] >= STRONG and s.get("hook_words", 99) >= HOOK_WORDS:
+            if t > 180 and s["kind"] == "talk" and s.get("punch") and hs(s) >= STRONG and s.get("hook_words", 99) >= HOOK_WORDS:
                 late.append(s)
             t += s["d"]
-        cands = late or [s for s in xs if s["kind"] == "talk" and s.get("punch") and s["score"] >= STRONG
+        cands = late or [s for s in xs if s["kind"] == "talk" and s.get("punch") and hs(s) >= STRONG
                          and s.get("hook_words", 99) >= HOOK_WORDS]
         if cands:
-            hook = max(cands, key=lambda s: s["score"])["id"]
+            hook = max(cands, key=hs)["id"]
             why[hook] += " · teaser na začátek"
     return {"selected": [s["id"] for s in order()], "hook": hook, "why": why, "log": log,
             "minutes": round(used / 60, 1)}
@@ -115,6 +116,8 @@ if __name__ == "__main__":       # self-check
     assert all(i in p["why"] for i in p["selected"])
     q = plan_stories(dict(facts, stories=[dict(s, hook_words=3) if s["id"] == "best" else s for s in facts["stories"]]))
     assert q["hook"] != "best", q                         # "Oh my gosh." alone is no teaser
+    w = plan_stories(dict(facts, stories=[dict(s, score=1.0, hook_score=0.4) if s["id"] == "good" else s for s in facts["stories"]]))
+    assert w["hook"] != "good", w                         # kept only for context: not the teaser
     many = {"target": 0, "keep": 0.3, "cold_open": False,
             "stories": [S(f"s{i}", i * 100, 60, 0.5 + i / 100) for i in range(40)]}
     r = plan_stories(many)
