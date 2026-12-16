@@ -5,3 +5,4 @@ pillow>=10
 yt-dlp
 opencv-python-headless>=4.8,<5
 rembg>=2.0
+rapidocr_onnxruntime
