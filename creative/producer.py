@@ -342,7 +342,7 @@ class Producer:
         for a, b in zip(out, out[1:]):
             if a["style"] == b["style"]:
                 a["e"] = min(a["e"], b["s"])
-        d.text[:] = [x for x in out if x["e"] - x["s"] >= 0.15]
+        d.text[:] = [x for x in d.text if x["style"] == "nick"] + [x for x in out if x["e"] - x["s"] >= 0.15]   # cards stay
 
     # ------------------------------------------------------------------ 4. memes + pictures
     def pictures(self):
