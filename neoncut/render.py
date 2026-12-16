@@ -141,7 +141,7 @@ Style: freeze,{f},120,&H0000E5FF,&H00FFFFFF,&H00000000,&H96000000,-1,0,0,0,100,1
 Style: title,{f},76,&H00FFFFFF,&H00FFFFFF,&H00FF2D8B,&H00000000,-1,0,0,0,100,100,3,0,3,18,0,1,70,70,90,1
 Style: wasted,{f},190,&H002020C8,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,6,0,1,8,6,5,80,80,80,1
 Style: passed,{f},120,&H0000B4F0,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,4,0,1,7,5,5,80,80,120,1
-Style: nick,{f},70,&H00FFFFFF,&H00FFFFFF,&H00FFD200,&H00000000,-1,0,0,0,100,100,4,0,3,16,0,3,90,90,170,1
+Style: nick,{f},70,&H00FFFFFF,&H00FFFFFF,&H00FFD200,&H00000000,-1,0,0,0,100,100,4,0,1,0,0,7,0,0,0,1
 Style: respect,{f},70,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,3,0,1,5,4,5,80,80,-60,1
 
 [Events]
@@ -160,6 +160,28 @@ ANIM = {
 }
 
 
+def _bgr(h):
+    h = h.lstrip("#")
+    return f"&H{h[4:6]}{h[2:4]}{h[0:2]}&"
+
+
+def nick_card(x):
+    """A player's card in his channel's colours, sliding in bottom-left: dark panel, a coloured bar with a lightning
+    bolt, his name glowing like neon, a small line under it. ASS drawings only: no image files."""
+    X, Y, W, H = 80, 800, 720, 150
+    mv = lambda dx, dy: rf"\move({X + dx - 900},{Y + dy},{X + dx},{Y + dy},0,240)\fad(0,300)"
+    name = x["text"].replace("{", "(").replace("}", ")").upper()
+    sub = (x.get("sub") or "").replace("{", "(").replace("}", ")")
+    return [rf"{{\an7{mv(0, 0)}\p1\bord0\shad0\1c{_bgr(x['panel'])}\1a&H08&}}m 0 0 l {W} 0 {W} {H} 0 {H}{{\p0}}",
+            rf"{{\an7{mv(0, 0)}\p1\bord0\shad0\blur40\1c{_bgr(x.get('prechod') or x['panel'])}\1a&H30&}}"
+            rf"m {W // 2} 20 l {W - 20} 20 {W - 20} {H - 20} {W // 2} {H - 20}{{\p0}}",
+            rf"{{\an7{mv(0, 0)}\p1\bord0\shad0\1c{_bgr(x['pruh'])}}}m 0 0 l 14 0 14 {H} 0 {H}{{\p0}}",
+            rf"{{\an7{mv(34, 20)}\p1\bord0\shad0\blur1\1c{_bgr(x['pruh'])}}}m 22 0 l 58 0 38 44 64 44 10 108 26 58 0 58{{\p0}}",
+            rf"{{\an7{mv(130, 18)}\fs70\bord9\blur12\shad0\3c{_bgr(x['zare'])}\1a&HFF&}}{name}",
+            rf"{{\an7{mv(130, 18)}\fs70\bord2\blur1\shad0\3c{_bgr(x['zare'])}\1c&HFFF4F8&}}{name}",
+            rf"{{\an7{mv(132, 96)}\fs34\bord0\shad0\1c{_bgr(x['pruh'])}}}{sub}"]
+
+
 def write_ass(text, path, font):
     def ts(t):
         t = max(0.0, t)
@@ -172,6 +194,9 @@ def write_ass(text, path, font):
         if x["style"] == "punch" and len(s.split()) > 1:
             ws = s.split()
             s = " ".join(ws[:-1]) + r" {\c&H0000E5FF&}" + ws[-1]
+        if x["style"] == "nick" and x.get("sub") is not None:
+            lines += [f"Dialogue: {i},{ts(x['s'])},{ts(x['e'])},nick,,0,0,0,,{t}" for i, t in enumerate(nick_card(x))]
+            continue
         lines.append(f"Dialogue: 0,{ts(x['s'])},{ts(x['e'])},{x['style']},,0,0,0,,{ANIM[x['style']]}{s}")
     Path(path).write_text(ASS_HEAD.replace("{f}", font) + "\n".join(lines) + "\n", encoding="utf-8-sig")
 

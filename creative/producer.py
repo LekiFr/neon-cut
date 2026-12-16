@@ -25,6 +25,18 @@ FOCUS = [(re.compile(r"^(map[uě]|mapk[uyě]|mapce|zón\w*|zon[auyě]|kruh\w*|st
          (re.compile(r"^(zbra[nň]\w*|brokovnic\w*|shotgun\w*|sniper\w*|pušk\w*|samopal\w*|smg|ammo|náboj\w*|"
                      r"inventář\w*|granát\w*)$", re.I), (0.79, 0.9), "game weapon or item slots (an inventory bar)")]
 
+def card(tag):
+    """A player's card (creative/hraci.json, made from his own channel); unknown player: his in-game name, neutral colours."""
+    import json
+    from pathlib import Path
+    k = re.sub(r"[^a-z0-9_]", "", tag.lower())
+    known = json.loads((Path(__file__).with_name("hraci.json")).read_text(encoding="utf-8"))
+    c = next((v for key, v in known.items() if not key.startswith("_") and k.startswith(key)), None)
+    c = c or {"jmeno": tag, "pod": "spoluhráč", "panel": "#15151C", "pruh": "#FFD200", "zare": "#FFD200"}
+    return {"text": c["jmeno"], "sub": c["pod"], "panel": c["panel"], "pruh": c["pruh"], "zare": c["zare"],
+            "prechod": c.get("prechod")}
+
+
 BREATH_S = 0.3           # silence left after a punchline that ends a shot, before the cut: the joke lands
 # music levels (dB): in action, under speech, under a meme with its own sound – set by ear with the user on 12. 12.
 MUSIC_DB = {"base_db": -12.0, "speech_db": -25.0, "meme_db": -14.0}
@@ -205,7 +217,7 @@ class Producer:
                 last_f = t
                 if look and len(look) > 2 and look[2] not in introduced:   # first time on screen: his nickname card
                     introduced.add(look[2])
-                    d.text.append({"s": round(t + 0.15, 3), "e": round(t + 2.6, 3), "text": look[2], "style": "nick"})
+                    d.text.append({"s": round(t + 0.15, 3), "e": round(t + 2.8, 3), "style": "nick", **card(look[2])})
         cam_run, allowed = 0.0, None
         if self.st.get("react_every"):                  # a channel's style: the strongest reactions only, spaced out
             score = {x["id"]: x.get("score", 0) for x in d.stories}
