@@ -423,9 +423,9 @@ def select(stories, units, opts, style, total):
         return plan_stories({
             "target": opts["target_minutes"] * 60, "keep": style["keep"], "cold_open": bool(opts["cold_open"]),
             "stories": [{k: s.get(k) for k in ("id", "kind", "s", "e", "score", "premise", "title")} | {"punch": bool(s["punch"])}
-                        | {"score": s["score"] - critic.dull_minus(s) + critic.fun_plus(s)}   # logistics −, real fun +
-                        | {"hook_score": s["score"] - critic.dull_minus(s) + critic.fun_plus(s)}   # a forced story is no teaser
-                        | ({"score": max(s["score"], 1.0)} if must & set(s["units"]) else {})
+                        | {"score": _worth(s, by_id)}                       # logistics −, real fun +, a sure meme moment +
+                        | {"hook_score": _worth(s, by_id)}                  # a forced story is no teaser
+                        | ({"score": max(s["score"], 1.0), "must": True} if must & set(s["units"]) else {})
                         | {"hook_words": _hook_words(s, by_id)}
                         for s in stories if not all(i in cut for i in s["units"])]})
     plan = run()
@@ -449,6 +449,19 @@ def select(stories, units, opts, style, total):
     if hook:
         by_id[hook["punch"]]["hook"] = True
     return hook
+
+
+MEME_BONUS = 0.05       # a story with a moment the AI is sure a meme fits is a strong reaction, whatever 'fun' says
+                        # (SMii7Y: "face full of a jaw" → Surprised Joey 0.76 / 11.7, but 'fun' −3.4)
+
+
+def _worth(s, by_id):
+    from . import critic
+    from creative.producer import SURE_FIT, SURE_STRENGTH
+    sure = any(by_id[i].get("meme") and by_id[i].get("meme_score", 0) >= SURE_FIT and by_id[i].get("meme_strength", 0) >= SURE_STRENGTH
+               for i in s["units"] if i in by_id)
+    fun = critic.fun_plus(s)
+    return s["score"] - critic.dull_minus(s) + (max(0.0, fun) + MEME_BONUS if sure else fun)
 
 
 def _hook_words(s, by_id):

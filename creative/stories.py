@@ -13,8 +13,8 @@ REFILL_RANK = 0.45       # a replacement must be better than "just ok", or it on
 STRONG = 0.55
 OPEN_S, DEAD_S, DEAD_RANK, END_RANK = 90.0, 120.0, 0.42, 0.5
 MAX_DROPS = 25
-AUTO_TOP = 0.15          # automatic length: only the recording's best 15 % of stories, no filler to reach 20 min
-                         # (SMii7Y stream 1 h 44 → ~14 min; the user found the 20 min version full of logistics)
+AUTO_TOP = 0.17          # automatic length: only the recording's best 17 % of stories, no filler to reach 20 min
+                         # (SMii7Y 1 h 44 → 14.4 min: its strong moments in, logistics out; 15 % lost two, 20 % = 17 min)
 HOOK_WORDS = 6           # a teaser needs a line with context, not a bare "Oh my gosh."
 
 
@@ -35,7 +35,10 @@ def plan_stories(f):
     sel = set()
     used = 0.0
     for s in sorted(st.values(), key=lambda s: -s["rank"]):
-        if s["rank"] >= floor and used + s["d"] <= limit:
+        if s.get("must"):                               # kept for a reason (goodbye, context, plan): outside the length
+            sel.add(s["id"])
+            why[s["id"]] = "musí zůstat"
+        elif s["rank"] >= floor and used + s["d"] <= limit:
             sel.add(s["id"])
             used += s["d"]
             why[s["id"]] = f"silný příběh ({s['rank']:.2f})" if s["rank"] >= STRONG else f"doplnění délky ({s['rank']:.2f})"
@@ -47,7 +50,7 @@ def plan_stories(f):
         nonlocal used
         sel.discard(s["id"])
         out.add(s["id"])
-        used -= s["d"]
+        used -= 0 if s.get("must") else s["d"]
         why[s["id"]] = "vyřazeno: " + reason
         log.append(f"Vyřazeno ({reason}): {s.get('title') or s['id']}")
         for c in sorted(st.values(), key=lambda c: -c["rank"]):          # the best unused story that fits
@@ -58,6 +61,7 @@ def plan_stories(f):
                 log.append(f"Náhrada: {c.get('title') or c['id']}")
                 break
 
+    weak = lambda s: 9.0 if s.get("must") else s["rank"]     # a story kept for a reason is never the one to go
     for _ in range(MAX_DROPS):
         xs = order()
         if len(xs) < 3:
@@ -67,8 +71,9 @@ def plan_stories(f):
             pos.append(t)
             t += s["d"]
         opening = [s for s, p in zip(xs, pos) if p < OPEN_S]
-        if max(s["rank"] for s in opening) < STRONG and sum(1 for i in out if why[i].endswith("slabý začátek")) < 4:
-            drop(min(opening, key=lambda s: s["rank"]), "slabý začátek")
+        if max(s["rank"] for s in opening) < STRONG and sum(1 for i in out if why[i].endswith("slabý začátek")) < 4 \
+                and any(not s.get("must") for s in opening):
+            drop(min(opening, key=weak), "slabý začátek")
             continue
         dead = None
         for i, p in enumerate(pos):                     # windows of DEAD_S starting at every story
@@ -78,9 +83,9 @@ def plan_stories(f):
                 dead = w
                 break
         if dead:
-            drop(min(dead, key=lambda s: s["rank"]), "hluché místo")
+            drop(min(dead, key=weak), "hluché místo")
             continue
-        if xs[-1]["rank"] < END_RANK and sum(1 for i in out if why[i].endswith("slabý konec")) < 3:
+        if xs[-1]["rank"] < END_RANK and not xs[-1].get("must") and sum(1 for i in out if why[i].endswith("slabý konec")) < 3:
             drop(xs[-1], "slabý konec")
             continue
         break
@@ -122,4 +127,6 @@ if __name__ == "__main__":       # self-check
             "stories": [S(f"s{i}", i * 100, 60, 0.5 + i / 100) for i in range(40)]}
     r = plan_stories(many)
     assert len(r["selected"]) <= 7 and "s39" in r["selected"] and "s20" not in r["selected"], r["selected"]   # auto: best 15 %
+    m = plan_stories(dict(many, stories=many["stories"] + [S("bye", 9000, 30, 0.3, must=True)]))
+    assert "bye" in m["selected"] and set(r["selected"]) <= set(m["selected"]), m["selected"]   # outside the length
     print("stories ok", p["selected"], p["hook"])

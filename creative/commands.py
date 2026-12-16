@@ -99,6 +99,23 @@ DEMO = {"tohle", "tohohle", "toho", "tento", "tenhle", "tenhleten", "ten", "ta",
 PROMISE_IN = 180.0                                  # the payoff comes within 3 min
 
 
+# the goodbye at the end ("See you guys", "mějte se", "čaute"): an editor always ends the video on it
+OUTRO = re.compile(r"\b(see you|see ya|bye|peace out|goodnight|good night|mejte se|majte sa|uvidime se|uvidime sa|dovidenia"
+                   r"|na shledanou|nashledanou|cauky|caute|cau cau|tak zatim|zatim cau|zatim ahoj|odebirej|odoberaj|ahojte)\b")
+OUTRO_IN = 480.0                                    # looked for in the last 8 min of a recording
+
+
+def outro(us):
+    out = []
+    for take in {u.get("take") for u in us}:
+        ts = [u for u in us if u.get("take") == take]
+        end = max(u["e"] for u in ts)
+        last = [u for u in ts if u["s"] >= end - OUTRO_IN and OUTRO.search(_n(u["text"]))]
+        if last:
+            out.append({"kind": "keep", "units": [v["id"] for v in _story(us, last[-1])], "said": "rozloučení na konci"})
+    return out
+
+
 def _story(us, u):
     return [v for v in us if u.get("story") and v.get("story") == u["story"]] or [u]
 
@@ -171,7 +188,7 @@ def find(units):
             continue
         used |= {g["id"] for g in grp}
         out.append({"kind": "cut", "s": grp[0]["s"], "e": grp[-1]["e"], "units": [g["id"] for g in grp], "said": u["text"]})
-    return out + intro(units) + private(us) + keep(us)
+    return out + intro(units) + private(us) + keep(us) + outro(us)
 
 
 if __name__ == "__main__":
@@ -212,4 +229,6 @@ if __name__ == "__main__":
     k = keep(pr)
     assert k[0]["units"] == ["c", "d", "e"], k            # the rate itself; not the loot chat, not a skin 8 min later
     assert not any(x["said"] == "plán videa v intru" for x in keep(pr[:1]))
+    ou = [S("a", 0, "ahoj lidi, see you later haha", "s1"), S("b", 900, "dobrá hra", "s2"), S("c", 990, "pre-order it, see you guys", "s3")]
+    assert [x["units"] for x in outro(ou)] == [["c"]], outro(ou)   # only the last goodbye, only near the end
     print("commands ok")

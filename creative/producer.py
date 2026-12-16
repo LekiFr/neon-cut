@@ -41,7 +41,8 @@ def card(tag):
 
 # AI memes next to the user's rules: only the sure ones (SMii7Y: "face full of a jaw" → Surprised Joey 0.76 / 11.7,
 # "he touched the egg" → Surprised Joey 0.73 / 8.5; weak pairs like "sbírat náboje" → cheers 0.76 / 5.2 stay out)
-SURE_FIT, SURE_STRENGTH = 0.71, 8.0
+EARLY = 0.6              # a meme on a reaction at the very end of a story may start this much earlier
+SURE_FIT, SURE_STRENGTH = 0.69, 7.5     # + "blast our head off. Yes!" → Dabbing Dude, "10 HP haha" → Laughing Lizard
 
 BREATH_S = 0.3           # silence left after a punchline that ends a shot, before the cut: the joke lands
 # music levels (dB): in action, under speech, under a meme with its own sound – set by ear with the user on 12. 12.
@@ -426,6 +427,8 @@ class Producer:
             img = key if key not in vids else e.get("alt")
             if img and (online or d.lib.get("images")):
                 forms.append(("meme", img, pm["dur"], 1.3))
+                if e.get("alt") and e["alt"] != img:     # the AI's second pick, if the first cannot be found
+                    forms.append(("meme", e["alt"], pm["dur"], 1.3))
             if generic_ok and ev:                               # same moment, other form: keeps memes from repeating
                 if ev == "death" and wasted and t - last_fx.get("wasted", -999) > 150:
                     forms.append(("fxmeme", "wasted", 2.4, 2.4))
@@ -486,6 +489,9 @@ class Producer:
             if rep["code"] in ("speech_overlap", "overlap") and at is not None and at - t_first <= FRESH_S:
                 why = "za konec věty" if rep["code"] == "speech_overlap" else "za předchozí efekt"
                 return tk.revised(dec, **fields(dec["form"], at)), f"Posouvám o {at - dec['t0']:.1f} s {why} – pointa je pořád čerstvá."
+            if rep["code"] == "bad_time" and not dec.get("early") and dec["t0"] - EARLY >= c["start"] / FPS:
+                return tk.revised(dec, early=True, **fields(dec["form"], dec["t0"] - EARLY)), \
+                    f"Příběh končí hned po pointě – dávám to o {EARLY:.1f} s dřív, přes poslední slovo."
             if dec["form"] + 1 < len(forms):
                 nf = fields(dec["form"] + 1, t_first)
                 late = f"Pauza je moc daleko (+{at - t_first:.1f} s), pointa by vychladla. " if at is not None else ""

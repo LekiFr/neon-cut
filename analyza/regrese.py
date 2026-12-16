@@ -26,6 +26,36 @@ def copy(pid):
     return Project.get(dst.name)
 
 
+SM = "20261216-143453"          # SMii7Y stream 1 h 44, WedryLP style, English; my own review of 16. 12.
+
+
+def smii():
+    from neoncut import assets
+    p = copy(SM)
+    pipeline.reselect(p)
+    pipeline.edit(p, preview=True)
+    st, tl = p.state, p.state["timeline"]
+    sel = [s for s in sorted(st["stories"], key=lambda s: s["s"]) if s["selected"]]
+    has = lambda txt: any(txt in (s.get("text") or "") for s in sel)
+    hook = " ".join(u["text"] for u in st["units"] if u.get("hook"))
+    m = tl["frames"] / 30 / 60
+    out = [
+        ("SMii7Y: teaser má kontext (6+ slov), ne holé „Oh my gosh.“", len(hook.split()) >= 6),
+        ("SMii7Y: automatická délka bez vaty (10–16 min z 1 h 44)", 10 <= m <= 16),
+        ("SMii7Y: video končí rozloučením „See you guys“", "See you guys" in (sel[-1].get("text") or "")),
+        ("SMii7Y: silné momenty zůstávají (Police finish, death count, face full of a jaw)",
+         has("Police finish") and has("death count") and has("face full of a jaw")),
+        ("SMii7Y: logistika venku („there's no food here“, „What if you need a crowbar?“)",
+         not has("there's no food here") and not has("What if you need a crowbar?")),
+        ("SMii7Y: aspoň 3 memy s vysokou jistotou", len(tl["overlays"]) >= 3),
+        ("SMii7Y: žádný meme není prázdná šablona (Surprised Joey s bílými poli)",
+         not any(o["kind"] == "meme" and assets.blank(o["path"]) >= assets.BLANK for o in tl["overlays"])),
+        ("SMii7Y: žádný záběr uvnitř slova", not __import__("midword").count(st)[1]),
+    ]
+    shutil.rmtree(p.dir, ignore_errors=True)
+    return out
+
+
 def main():
     ai.available = lambda: False                                    # everything the AI saw is in the project
     pipeline._render = lambda *a, **k: None
@@ -57,11 +87,12 @@ def main():
          not any(c["kind"] in ("talk", "hook") and s["a"] < 10 and not any(abs(q["t"] - s["t"]) <= 1.5 for q in c["motion"]["punch"])
                  for c in tl["clips"] for s in c["motion"].get("shake", []))),
     ]
+    shutil.rmtree(p.dir, ignore_errors=True)
+    checks += smii()
     bad = 0
     for name, ok in checks:
         print(("OK   " if ok else "FAIL ") + name)
         bad += not ok
-    shutil.rmtree(p.dir, ignore_errors=True)
     print(f"{len(checks) - bad}/{len(checks)} v pořádku")
     return bad
 
