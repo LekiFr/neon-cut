@@ -106,3 +106,37 @@ if __name__ == "__main__":
     apply(st, "t", marks, log=lambda *a: None)
     assert st[0]["score"] == 0.65 and any(s.get("title") == "Smrt" for s in st), st
     print("screen ok")
+
+
+HUD_YES = 1.0       # log-odds: ~73 % sure the HUD element is in the frame
+
+
+def hud(p, log=print):
+    """Before a HUD zoom ("náboje", "na mapu"…) the vision model checks the element is really on screen at that word:
+    no zoom onto an empty corner in the lobby. Sets word["hud"] (True/False) for the selected units; vision off = False."""
+    import re
+    from PIL import Image
+    from creative.producer import FOCUS
+    st = p.state
+    takes = {t["id"]: t for t in st["takes"]}
+    todo = [(u, w, xy, q) for u in st["units"] if u.get("selected") for w in u["words"] if "hud" not in w
+            for rx, xy, q in FOCUS if rx.search(re.sub(r"\W", "", w["w"].lower()))]
+    if not todo:
+        return
+    log(f"Kontrola obrazu u {len(todo)} slov o HUD (mapa, náboje, životy…)")
+    for u, w, xy, q in todo:
+        t = takes[u["take"]]
+        g = (t.get("layout") or {}).get("game") or [0, 0, 1, 1]
+        x, y = g[0] + xy[0] * (g[2] - g[0]), g[1] + xy[1] * (g[3] - g[1])
+        d = p.dir / "screen" / t["id"]
+        d.mkdir(parents=True, exist_ok=True)
+        f = media.thumbnail(t["path"], w["s"] + 0.2, str(d / f"hud_{int(w['s'] * 10):07d}.jpg"), 1280)
+        lo = None
+        if Path(f).exists() and ai.mmproj():
+            im = Image.open(f)
+            W, H = im.size
+            box = (max(0, x - 0.2), max(0, y - 0.22), min(1, x + 0.2), min(1, y + 0.22))
+            crop = d / "hud_q.jpg"
+            im.crop((int(box[0] * W), int(box[1] * H), int(box[2] * W), int(box[3] * H))).save(crop, quality=90)
+            lo = ai.see_en(str(crop), f"Is this part of an active video game match screen, showing {q}?")
+        w["hud"] = lo is not None and lo >= HUD_YES

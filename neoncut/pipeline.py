@@ -196,6 +196,10 @@ def edit(p, preview=False, manual=False):
         words = [w for u in st["units"] if u["take"] == t["id"] for w in u["words"]]
         t["layout"] = layout.apply(layout.game_from_words(layout.detect(t["path"], p.log, bool(own)), words),
                                    o.get("layout", "auto"))
+    if o["local_ai"] and ai.available() and ai.mmproj():   # HUD zooms only where the element is really on screen
+        own = own or ai.start(p.log)
+        if own:
+            screen.hud(p, p.log)
     if own:
         ai.stop()
     if st.get("assets_dir"):                       # pick up memes / sounds added to the pack since the analysis

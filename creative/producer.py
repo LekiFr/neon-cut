@@ -20,10 +20,10 @@ from .rules import match, parse, plain
 
 # shortcut: Fortnite HUD positions (1080p, default HUD) – other games / HUD layouts would need their own table
 # "na mapu / na mapě" = looking at the minimap; "mapa nová" (the season's map) or "Stormbreaker" (a weapon) is not
-FOCUS = [(re.compile(r"^(map[uě]|mapk[uyě]|mapce|zón\w*|zon[auyě]|kruh\w*|storm(u|em|y)?|bouř\w*|búrk\w*)$", re.I), (0.915, 0.12)),
-         (re.compile(r"^(hp|shield\w*|štít\w*|život\w*|heal\w*|medkit\w*|bandáž\w*|slurp\w*)$", re.I), (0.14, 0.86)),
+FOCUS = [(re.compile(r"^(map[uě]|mapk[uyě]|mapce|zón\w*|zon[auyě]|kruh\w*|storm(u|em|y)?|bouř\w*|búrk\w*)$", re.I), (0.915, 0.12), "a game minimap (a small top-down map of the island)"),
+         (re.compile(r"^(hp|shield\w*|štít\w*|život\w*|heal\w*|medkit\w*|bandáž\w*|slurp\w*)$", re.I), (0.14, 0.86), "health or shield bars of a game HUD"),
          (re.compile(r"^(zbra[nň]\w*|brokovnic\w*|shotgun\w*|sniper\w*|pušk\w*|samopal\w*|smg|ammo|náboj\w*|"
-                     r"inventář\w*|granát\w*)$", re.I), (0.79, 0.9))]
+                     r"inventář\w*|granát\w*)$", re.I), (0.79, 0.9), "game weapon or item slots (an inventory bar)")]
 
 BREATH_S = 0.3           # silence left after a punchline that ends a shot, before the cut: the joke lands
 # music levels (dB): in action, under speech, under a meme with its own sound – set by ear with the user on 12. 12.
@@ -187,11 +187,14 @@ class Producer:
                 continue
             g = lay["game"]
             for w in c["words"]:
-                spot = next((xy for rx, xy in FOCUS if rx.search(re.sub(r"\W", "", w["w"].lower()))), None)
+                hit = next(((xy, q) for rx, xy, q in FOCUS if rx.search(re.sub(r"\W", "", w["w"].lower()))), None)
+                spot = hit and hit[0]
                 if spot:
                     spot = (g[0] + spot[0] * (g[2] - g[0]), g[1] + spot[1] * (g[3] - g[1]))
                 t = d.t_out(c, w["s"])
                 if not spot or t - last_f < 8 or w["s"] < c["src_in"] or w["s"] > c["src_out"] - 1.0:
+                    continue
+                if not w.get("hud"):                         # vision saw it on screen (screen.hud): not in the lobby
                     continue
                 rel = round(w["s"] - c["src_in"], 3)
                 c["motion"]["punch"] = [p for p in c["motion"].get("punch", []) if abs(p["t"] - rel) > 1.8]
