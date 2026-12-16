@@ -31,6 +31,8 @@ def card(tag):
     from pathlib import Path
     k = re.sub(r"[^a-z0-9_]", "", tag.lower())
     known = json.loads((Path(__file__).with_name("hraci.json")).read_text(encoding="utf-8"))
+    if any(k.startswith(a) for a in known.get("_autor", [])):
+        return None                                     # the author himself: no card
     c = next((v for key, v in known.items() if not key.startswith("_") and k.startswith(key)), None)
     c = c or {"jmeno": tag, "pod": "spoluhráč", "panel": "#15151C", "pruh": "#FFD200", "zare": "#FFD200"}
     return {"text": c["jmeno"], "sub": c["pod"], "panel": c["panel"], "pruh": c["pruh"], "zare": c["zare"],
@@ -215,7 +217,7 @@ class Producer:
                 hold = min(1.4, c["src_out"] - w["s"] - 0.5)
                 c["motion"].setdefault("focus", []).append({"t": rel, "hold": round(hold, 2), "z": 2.0, "x": spot[0], "y": spot[1]})
                 last_f = t
-                if look and len(look) > 2 and look[2] not in introduced:   # first time on screen: his nickname card
+                if look and len(look) > 2 and look[2] not in introduced and card(look[2]):   # first time on screen: his card
                     introduced.add(look[2])
                     d.text.append({"s": round(t + 0.15, 3), "e": round(t + 2.8, 3), "style": "nick", **card(look[2])})
         cam_run, allowed = 0.0, None
