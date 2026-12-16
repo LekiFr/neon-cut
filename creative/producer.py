@@ -224,7 +224,7 @@ class Producer:
                 c["cam_box"], c["game_box"] = lay["cam"], lay["game"]
                 cam_run = cam_run + c["frames"] / FPS if c["shot"] else 0.0
                 continue
-            c["shot"] = "cam" if react else "game" if c["kind"] in ("action", "slowmo", "freeze", "replay") else "pip"
+            c["shot"] = "cam" if react else "game" if c["kind"] in ("action", "slowmo", "freeze", "replay", "lapse") else "pip"
             cam_run = cam_run + c["frames"] / FPS if react else 0.0
             c["cam_box"], c["game_box"] = lay["cam"], lay["game"]
             c["pip"] = {k: self.o.get(k, v) for k, v in (("cam_x", 0.0125), ("cam_y", 0.022), ("cam_w", 0.3), ("cam_border", False))}

@@ -400,18 +400,29 @@ def memes(stories, units, takes, snd, project, frames_dir, lib=None):
 def select(stories, units, opts, style, total):
     """Which stories make the video and the cold-open hook: decided by the creative brain."""
     from creative.stories import plan_stories
+    from creative.commands import find
     by_id = {u["id"]: u for u in units}
+    cmds = find(units)                                  # the author's own "tohle vystřihni" / "mimo záznam" / "time lapse"
+    cut = {i for c in cmds if c["kind"] == "cut" for i in c["units"]}
+    for u in units:
+        u["cmd_cut"] = u["id"] in cut
+        u.pop("lapse", None)
+    for c in cmds:
+        if c["kind"] == "lapse":
+            by_id[c["units"][0]]["lapse"] = [c["s"], c["e"], c["speed"]]
     plan = plan_stories({
         "target": opts["target_minutes"] * 60, "keep": style["keep"], "cold_open": bool(opts["cold_open"]),
         "stories": [{k: s.get(k) for k in ("id", "kind", "s", "e", "score", "premise", "title")} | {"punch": bool(s["punch"])}
-                    for s in stories]})
+                    for s in stories if not all(i in cut for i in s["units"])]})
     chosen = set(plan["selected"])
     for s in stories:
         s["selected"] = s["id"] in chosen
         s["brain"] = plan["why"].get(s["id"], "")
     for s in stories:
         _trim(s, by_id)
-    hook = next((s for s in stories if s["id"] == plan["hook"]), None)
+    for i in cut:
+        by_id[i]["selected"] = False
+    hook = next((s for s in stories if s["id"] == plan["hook"] and s["punch"] not in cut), None)
     for u in units:
         u["hook"] = False
     if hook:

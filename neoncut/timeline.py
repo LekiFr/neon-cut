@@ -126,6 +126,9 @@ class Editor:
                     if DEATH.search(u["text"]):
                         c["fx"].append({"type": "glitch", "t": u["s"]})
                 self.split_long(c)
+                lap = run[-1].get("lapse")              # the author said "time lapse": the silent play after it, sped up
+                if lap:
+                    self.add(s["take"], lap[0], lap[1], s["id"], kind="lapse", speed=lap[2], jump=True)
             if s.get("title"):
                 self.chapters.append({"story": s["id"], "title": s["title"]})
         # no automatic replays: sound alone never found the right moment (user feedback)

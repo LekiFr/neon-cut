@@ -30,6 +30,8 @@ st["options"].update(opts)
 if "--rescan" not in sys.argv:
     (d / "project.json").write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
 p = Project.get(tid)
+if "--rescan" not in sys.argv:
+    pipeline.reselect(p)                     # the automatic selection as a new analysis would make it (voice commands too)
 t0 = time.time()
 if not (d / "preview.mp4").exists() or "--rescan" not in sys.argv:
     pipeline.edit(p, preview=True)
