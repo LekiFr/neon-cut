@@ -71,8 +71,8 @@ class Editor:
             k = us.index(u)
             first = us[max(0, k - 1)] if u["e"] - us[max(0, k - 1)]["s"] < 7 else u
             e = env[u["take"]]
-            a = quiet_point(e, first["s"] - 0.5, first["s"] - 0.05, first["s"] - 0.15)
-            b = quiet_point(e, u["e"] + 0.05, u["e"] + 0.7, u["e"] + 0.25)
+            a = self._clear(u["take"], quiet_point(e, first["s"] - 0.5, first["s"] - 0.05, first["s"] - 0.15), first["s"] - 1, first["s"])
+            b = self._clear(u["take"], quiet_point(e, u["e"] + 0.05, u["e"] + 0.7, u["e"] + 0.25), u["e"], u["e"] + 1)
             c = self.add(u["take"], a, b, hook["id"], kind="hook")
             c["words"] = [w for x in us[max(0, k - 1):k + 1] for w in x["words"] if a <= w["s"] < b]
             c["punch"] = [{"t": u["words"][-1]["s"], "strong": True}] if u["words"] else []
@@ -96,12 +96,15 @@ class Editor:
                     runs.append(cur); cur = [u]
             runs.append(cur)
             for ri, run in enumerate(runs):
-                a = quiet_point(e, run[0]["s"] - 0.6, run[0]["s"] - 0.05, run[0]["s"] - pause / 2)
+                a = self._clear(s["take"], quiet_point(e, run[0]["s"] - 0.6, run[0]["s"] - 0.05, run[0]["s"] - pause / 2),
+                                run[0]["s"] - 1, run[0]["s"])
                 br = self.pr.breath(s, run)              # the producer's rhythm: a breath after a punchline
-                b = quiet_point(e, run[-1]["e"] + 0.05, run[-1]["e"] + 0.8 + br, run[-1]["e"] + pause / 2 + br)
+                b = self._clear(s["take"], quiet_point(e, run[-1]["e"] + 0.05, run[-1]["e"] + 0.8 + br, run[-1]["e"] + pause / 2 + br),
+                                run[-1]["e"], run[-1]["e"] + 1)
                 prev = self.clips[-1] if self.clips else None
                 if prev and prev["kind"] == "talk" and prev["take"] == s["take"] and prev["src_in"] < a < prev["src_out"]:
-                    m = quiet_point(e, a, self.clips[-1]["src_out"], (a + self.clips[-1]["src_out"]) / 2)
+                    m = self._clear(s["take"], quiet_point(e, a, self.clips[-1]["src_out"], (a + self.clips[-1]["src_out"]) / 2),
+                                    self.clips[-1]["src_in"] + 0.2, b - 0.2)
                     self.clips[-1]["src_out"] = m
                     self.clips[-1]["frames"] = max(2, int(round((m - self.clips[-1]["src_in"]) * FPS)))
                     a = m
@@ -133,6 +136,22 @@ class Editor:
                 self.chapters.append({"story": s["id"], "title": s["title"]})
         # no automatic replays: sound alone never found the right moment (user feedback)
 
+    def _clear(self, take, t, lo, hi):
+        """t moved out of a spoken word (no clipped syllable) to the word's nearer edge that lies in [lo, hi].
+        All words of the recording count, also those of unselected lines: they are heard too."""
+        if not hasattr(self, "_w"):
+            self._w = {}
+            for u in self.units.values():
+                self._w.setdefault(u["take"], []).extend((w["s"], w["e"]) for w in u["words"])
+            for k in self._w:
+                self._w[k].sort()
+        L = self._w.get(take, [])
+        i = bisect.bisect_right(L, (t, 9e9)) - 1
+        if i < 0 or not (L[i][0] + 0.03 < t < L[i][1] - 0.03):
+            return t
+        opts = [x for x in (L[i][0] - 0.02, L[i][1] + 0.02) if lo <= x <= hi]
+        return min(opts, key=lambda x: abs(x - t)) if opts else t
+
     def split_long(self, c):
         """Shots longer than the style allows are split at word gaps → alternate framing (no content removed)."""
         while (c["src_out"] - c["src_in"]) > self.st["max_shot"] * 1.4:
@@ -142,7 +161,7 @@ class Editor:
                 return
             target = c["src_in"] + self.st["max_shot"]
             g = max(gaps, key=lambda x: x[0] - 0.08 * abs(x[1] - target))
-            t = round(g[1] + min(0.12, g[0] / 2), 3)
+            t = round(self._clear(c["take"], g[1] + min(0.12, g[0] / 2), c["src_in"] + 0.5, c["src_out"] - 0.5), 3)
             rest = dict(c, id=f"{c['id']}b", src_in=t, story_start=False, jump=True, split=True, motion={},
                         words=[w for w in c["words"] if w["s"] >= t], punch=[p for p in c["punch"] if p["t"] >= t],
                         fx=[f for f in c["fx"] if f["t"] >= t], marks=[m for m in c.get("marks", []) if m["t"] >= t],
