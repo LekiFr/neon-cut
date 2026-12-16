@@ -4,7 +4,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import reference, layout, learn, ai, asr, assets, download, media, screen, shorts, sound, story, thumbnail
+from . import reference, layout, learn, ai, asr, assets, download, kontrola, media, screen, shorts, sound, story, thumbnail
 from .config import FPS, STYLES, VIDEO_EXT
 from .mix import mix
 from .render import render
@@ -243,6 +243,10 @@ def _render(p, tl, preview):
     (work / "mix.f32").unlink(missing_ok=True)
     p.log(f"Hotovo za {(time.time() - t0) / 60:.1f} min.")
     p.set(**{"preview" if preview else "output": out.name, "rendered": time.time()})
+    try:                                            # the program watches its own video: memes there, cards readable, no black
+        kontrola.check(p, out, tl, p.log, use_ai=bool(o["local_ai"]))
+    except Exception as e:                          # a failed check never costs the video
+        p.log(f"Kontrola hotového videa se nepovedla: {e}", "warn")
     if not preview:
         p.set(qc=qc(out, tl), youtube=youtube(p, tl))
         p.progress("thumbs", 0, "Náhledové obrázky: hledám momenty")   # its own clock starts now, not at its first picture
