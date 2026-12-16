@@ -141,6 +141,7 @@ Style: freeze,{f},120,&H0000E5FF,&H00FFFFFF,&H00000000,&H96000000,-1,0,0,0,100,1
 Style: title,{f},76,&H00FFFFFF,&H00FFFFFF,&H00FF2D8B,&H00000000,-1,0,0,0,100,100,3,0,3,18,0,1,70,70,90,1
 Style: wasted,{f},190,&H002020C8,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,6,0,1,8,6,5,80,80,80,1
 Style: passed,{f},120,&H0000B4F0,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,4,0,1,7,5,5,80,80,120,1
+Style: nick,{f},70,&H00FFFFFF,&H00FFFFFF,&H00FFD200,&H00000000,-1,0,0,0,100,100,4,0,3,16,0,3,90,90,170,1
 Style: respect,{f},70,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,3,0,1,5,4,5,80,80,-60,1
 
 [Events]
@@ -155,6 +156,7 @@ ANIM = {
     "wasted": r"{\fad(250,200)\fscx120\fscy120\t(0,600,\fscx100\fscy100)}",
     "passed": r"{\fad(150,250)\fscx60\fscy60\t(0,180,\fscx105\fscy105)\t(180,300,\fscx100\fscy100)}",
     "respect": r"{\fad(200,250)\pos(960,640)}",
+    "nick": r"{\fad(100,250)\move(2400,910,1830,910,0,220)}",
 }
 
 
@@ -165,7 +167,7 @@ def write_ass(text, path, font):
     lines = []
     for x in text:
         s = x["text"].replace("{", "(").replace("}", ")").replace("\n", " ")
-        if x["style"] in ("punch", "freeze", "title", "tag", "wasted", "passed", "respect"):
+        if x["style"] in ("punch", "freeze", "title", "tag", "wasted", "passed", "respect", "nick"):
             s = s.upper()
         if x["style"] == "punch" and len(s.split()) > 1:
             ws = s.split()

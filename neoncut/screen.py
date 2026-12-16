@@ -160,7 +160,7 @@ def tag_spot(found, name):
     for t, x, y in found:
         k = _tag(t)
         if k.startswith(name[:6]) and len(k) <= len(name) + 3 and 0.12 < x < 0.88 and y < 0.75:
-            return [round(x, 3), round(min(0.8, y + 0.22), 3)]
+            return [round(x, 3), round(min(0.8, y + 0.22), 3), t.strip(" +<>")]
     return None
 
 
@@ -213,5 +213,5 @@ if __name__ == "__main__":
     F = [("LokiFr_", 0.07, 0.78), ("danhernisvetcz", 0.07, 0.81), ("< danhernisvetcz", 0.06, 0.29),
          ("CEDY knocked out danhernisvetcz(7) with the Last Gasp Pistol", 0.17, 0.59), ("+danhernisvetcz", 0.94, 0.67)]
     assert tag_spot(F, "danhernisvetcz") is None                # squad list, edge arrow, kill feed: he is not on screen
-    assert tag_spot(F + [("danhernisvetcz", 0.67, 0.2)], "danhernisvetcz") == [0.67, 0.42]   # lobby: tag above him
+    assert tag_spot(F + [("danhernisvetcz", 0.67, 0.2)], "danhernisvetcz") == [0.67, 0.42, "danhernisvetcz"]   # lobby: tag above him
     print("people ok")

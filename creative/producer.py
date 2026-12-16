@@ -180,7 +180,7 @@ class Producer:
             c["motion"].setdefault("punch", []).append(
                 {"t": round((p["t"] - c["src_in"]) / c["speed"] - 0.04, 3), "z": 1.34 if p["strong"] else 1.2,
                  "d": self.st.get("punch_d", 0.14)})            # punch_d: a channel's snap zoom (~0.04) or a smooth one
-        last_f = -99.0
+        last_f, introduced = -99.0, set()
         for c in d.clips:                               # zoom onto the HUD element being talked about
             lay = d.lay(c)
             if c["kind"] not in ("talk", "hook") or c["speed"] != 1 or lay.get("game_name") != "fortnite" or lay.get("cam"):
@@ -203,6 +203,9 @@ class Producer:
                 hold = min(1.4, c["src_out"] - w["s"] - 0.5)
                 c["motion"].setdefault("focus", []).append({"t": rel, "hold": round(hold, 2), "z": 2.0, "x": spot[0], "y": spot[1]})
                 last_f = t
+                if look and len(look) > 2 and look[2] not in introduced:   # first time on screen: his nickname card
+                    introduced.add(look[2])
+                    d.text.append({"s": round(t + 0.15, 3), "e": round(t + 2.6, 3), "text": look[2], "style": "nick"})
         cam_run, allowed = 0.0, None
         if self.st.get("react_every"):                  # a channel's style: the strongest reactions only, spaced out
             score = {x["id"]: x.get("score", 0) for x in d.stories}
