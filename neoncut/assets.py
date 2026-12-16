@@ -205,7 +205,19 @@ def card(lib, gap):
         if v and gap >= need:
             best = v
     return best
-CROP = {"panik": (0.5, 0.0, 1.0, 1.0)}             # keep only the picture column of text-panel templates
+CROP = {"panik": (0.5, 0.0, 1.0, 1.0),              # keep only the picture column of text-panel templates
+        "Surprised Joey": (0.5, 0.5, 1.0, 1.0)}     # 2×2 template: blank text panels left, the shocked Joey bottom right
+BLANK = 0.3                                        # a picture this white is an empty template, not a meme
+
+
+def blank(path):
+    """Share of the picture that is plain white (empty text panels of a meme template)."""
+    from PIL import Image
+    import numpy as np
+    a = np.asarray(Image.open(path).convert("RGBA"))
+    vis = a[..., 3] > 0
+    white = vis & (a[..., :3] > 240).all(axis=-1)
+    return float(white.sum() / max(1, vis.sum()))
 
 
 def _get(url, timeout=15):
@@ -244,6 +256,8 @@ def meme(key, lib=None):
         if not url:
             return None
         sticker(_get(url), out, 720, border=0, crop=CROP.get(key))
+    if out.exists() and blank(out) >= BLANK:       # an empty template with text panels: no meme at all
+        return None
     return {"path": str(out), "title": title, "credit": None}
 
 

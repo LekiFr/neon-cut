@@ -6,7 +6,7 @@ Findings go to the log as warnings and to state["kontrola"]; nothing is changed 
 import re
 from pathlib import Path
 
-from . import ai, media, screen
+from . import ai, assets, media, screen
 
 MEME_YES = 0.0      # log-odds: the meme is on screen if the model leans to yes
 
@@ -15,6 +15,31 @@ def black(out):
     txt = media.run(["-i", str(out), "-vf", "blackdetect=d=0.4:pix_th=0.06", "-an", "-f", "null", "-"],
                     check=False).stderr.decode("utf-8", "replace")
     return [(float(a), float(b)) for a, b in re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", txt)]
+
+
+SEEN = 0.85         # template match: the meme there 0.94 (Deadpool, SMii7Y); frames without it up to 0.70
+
+
+def seen(frame, pic):
+    """How well the meme picture is found in the rendered frame (0–1), at the sizes the render uses."""
+    import cv2
+    import numpy as np
+    fr = cv2.imdecode(np.fromfile(str(frame), np.uint8), cv2.IMREAD_GRAYSCALE)
+    im = cv2.imdecode(np.fromfile(str(pic), np.uint8), cv2.IMREAD_UNCHANGED)
+    if fr is None or im is None:
+        return 0.0
+    if im.ndim == 3 and im.shape[2] == 4:            # transparent sticker: on grey, as good as any background
+        a = im[..., 3:4] / 255.0
+        im = (im[..., :3] * a + 128 * (1 - a)).astype(np.uint8)
+    im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY) if im.ndim == 3 else im
+    best = 0.0
+    for w in np.linspace(0.12, 0.6, 17) * fr.shape[1]:
+        h = int(im.shape[0] * w / im.shape[1])
+        if h < 12 or h >= fr.shape[0] or w >= fr.shape[1]:
+            continue
+        t = cv2.resize(im, (int(w), h), interpolation=cv2.INTER_AREA)
+        best = max(best, float(cv2.minMaxLoc(cv2.matchTemplate(fr, t, cv2.TM_CCOEFF_NORMED))[1]))
+    return best
 
 
 def _dark(f):
@@ -39,9 +64,20 @@ def check(p, out, tl, log=print, use_ai=True):
                 log(f"Kontrola videa {a // 60:.0f}:{a % 60:04.1f}: {b - a:.1f} s černé obrazovky přímo ve hře (ne chyba střihu).")
                 continue
         issues.append((a, f"černý obraz {b - a:.1f} s (chyba renderu)"))
-    started = use_ai and ai.mmproj() and ai.available() and ai.start(log)
+    pics = [(i, o) for i, o in enumerate(tl.get("overlays", [])) if o["kind"] in ("meme", "person")]
+    for i, o in pics:                                # a picture: found in the frame by matching it, no guessing
+        t = (o["t0"] + o["t1"]) / 2
+        f = media.thumbnail(str(out), t, str(d / f"o_{i:03d}.jpg"), 640)
+        if Path(f).exists() and Path(o["path"]).exists():
+            sc = seen(f, o["path"])
+            if sc < SEEN:
+                issues.append((t, f"{o['title']}: na obraze ho nevidím (shoda {sc:.2f})"))
+        if Path(o["path"]).exists() and assets.blank(o["path"]) >= assets.BLANK:
+            issues.append((t, f"{o['title']}: prázdná šablona memu (bílá pole)"))
+    vids = [(i, o) for i, o in enumerate(tl.get("overlays", [])) if o["kind"] == "vmeme"]
+    started = vids and use_ai and ai.mmproj() and ai.available() and ai.start(log)
     try:
-        for i, o in enumerate(tl.get("overlays", [])):
+        for i, o in vids:                            # a video meme changes frame to frame: the vision model looks
             if not started:
                 break
             t = (o["t0"] + o["t1"]) / 2
@@ -67,3 +103,20 @@ def check(p, out, tl, log=print, use_ai=True):
     log(f"Kontrola hotového videa: {len(issues)} problémů" + ("" if issues else " – v pořádku."))
     p.set(kontrola=[{"t": round(t, 2), "co": w} for t, w in issues])
     return issues
+
+
+if __name__ == "__main__":       # self-check on a picture pasted into a frame
+    import tempfile
+    import numpy as np
+    from PIL import Image
+    tmp = Path(tempfile.mkdtemp())
+    rng = np.random.default_rng(1)
+    bg = Image.fromarray(rng.integers(0, 255, (360, 640, 3), dtype=np.uint8))
+    pic = Image.fromarray(rng.integers(0, 255, (12, 10, 3), dtype=np.uint8)).resize((150, 180), Image.BICUBIC)
+    pic.save(tmp / "pic.png")
+    bg.save(tmp / "empty.jpg", quality=95)
+    with_pic = bg.copy()
+    with_pic.paste(pic.resize((192, 230), Image.BICUBIC), (220, 60))     # 30 % of the width, like a real meme
+    with_pic.save(tmp / "frame.jpg", quality=95)
+    assert seen(tmp / "frame.jpg", tmp / "pic.png") >= SEEN > seen(tmp / "empty.jpg", tmp / "pic.png")
+    print("kontrola ok")
