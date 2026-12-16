@@ -4,7 +4,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import reference, layout, learn, ai, asr, assets, download, media, shorts, sound, story, thumbnail
+from . import reference, layout, learn, ai, asr, assets, download, media, screen, shorts, sound, story, thumbnail
 from .config import FPS, STYLES, VIDEO_EXT
 from .mix import mix
 from .render import render
@@ -124,7 +124,7 @@ def analyze(p):
         p.log(f"Zkušební režim: jen prvních {o['trial_minutes']} minut záznamu.")
     if not takes:
         raise RuntimeError("Ve složce nejsou žádná videa.")
-    p.plan([(k, t["duration"] / 60) for t in takes for k in ("asr", "sound", "ai")])
+    p.plan([(k, t["duration"] / 60) for t in takes for k in ("asr", "sound", "ai", "screen")])
     p.log(f"Footage: {len(takes)} videí, {sum(t['duration'] for t in takes) / 60:.1f} min.")
     lib = assets.scan(assets_dir(p), p.log)
     use_ai = o["local_ai"] and ai.available()
@@ -143,6 +143,9 @@ def analyze(p):
         t["layout"] = layout.apply(layout.game_from_words(layout.detect(t["path"], p.log, use_ai), tr["words"]),
                                    o.get("layout", "auto"))
         u, s = story.build(t["id"], tr["words"], snd[t["id"]], p, use_ai)
+        if use_ai and ai.mmproj():                  # what happens on screen: deaths (see screen.py)
+            p.progress("screen", 0, "Co je na obrazovce")
+            screen.apply(s, t["id"], screen.scan(t["path"], p.dir / "screen" / t["id"], lambda f, m: p.progress("screen", f, m)), p.log)
         units += u
         stories += s
     if use_ai and o["web_media"]:

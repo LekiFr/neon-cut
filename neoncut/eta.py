@@ -14,7 +14,7 @@ FILE = CACHE_DIR / "casy.json"
 _lock = threading.Lock()
 # seconds per minute of footage / of the video being made / per job – measured 14. 12. 2026 (i3-N305, 8 GB)
 # render: final via Quick Sync / x264 CBR (the exact-bitrate final is slower), preview, DaVinci's clean video
-SEED = {"asr": 28.0, "sound": 4.0, "ai": 36.0, "edit": 0.5, "mix": 7.2, "render": 46.0, "render_cbr": 66.0,
+SEED = {"asr": 28.0, "sound": 4.0, "ai": 36.0, "screen": 36.0, "edit": 0.5, "mix": 7.2, "render": 46.0, "render_cbr": 66.0,
         "render_preview": 46.0, "render_davinci": 46.0, "thumbs": 540.0, "shorts": 600.0}
 CACHED = {"asr", "sound"}  # stages that may come from the cache in seconds
 KEEP = 5                 # the mean follows the last ~5 jobs
