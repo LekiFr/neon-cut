@@ -4,6 +4,7 @@
   cards   – each player card: can its name be read? (OCR, screen._read)
 Findings go to the log as warnings and to state["kontrola"]; nothing is changed (the next cut uses them if needed)."""
 import re
+import shutil
 from pathlib import Path
 
 from . import ai, assets, media, screen
@@ -51,6 +52,7 @@ def check(p, out, tl, log=print, use_ai=True):
     """[(t, what is wrong)] for the rendered video `out` of timeline `tl`."""
     out, issues = Path(out), []
     d = p.dir / "kontrola"
+    shutil.rmtree(d, ignore_errors=True)          # frames of an older render must never be checked again
     d.mkdir(exist_ok=True)
     takes = {t["id"]: t for t in p.state["takes"]}
     for a, b in black(out):
