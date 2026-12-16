@@ -1,6 +1,6 @@
 """What happens ON SCREEN, not only in the talk: a death (wins, kills, menus: see moments). One frame every 10 s, asked
-the vision model four yes/no questions (the image is encoded once, the questions reuse it).
-A silent win or kill becomes a highlight; a story spent in the lobby / menus loses rank."""
+the vision model one question; the probabilities of its one-letter answer give each class.
+A death lifts the story that leads to it; a silent death becomes a short highlight."""
 import json
 from pathlib import Path
 
