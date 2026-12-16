@@ -404,6 +404,7 @@ def select(stories, units, opts, style, total):
     by_id = {u["id"]: u for u in units}
     cmds = find(units)                                  # the author's own "tohle vystřihni" / "mimo záznam" / "time lapse"
     cut = {i for c in cmds if c["kind"] == "cut" for i in c["units"]}
+    must = {i for c in cmds if c["kind"] == "keep" for i in c["units"]} - cut   # the intro's plan, an announced rate
     for u in units:
         u["cmd_cut"] = u["id"] in cut
         u.pop("lapse", None)
@@ -413,6 +414,7 @@ def select(stories, units, opts, style, total):
     plan = plan_stories({
         "target": opts["target_minutes"] * 60, "keep": style["keep"], "cold_open": bool(opts["cold_open"]),
         "stories": [{k: s.get(k) for k in ("id", "kind", "s", "e", "score", "premise", "title")} | {"punch": bool(s["punch"])}
+                    | ({"score": max(s["score"], 1.0)} if must & set(s["units"]) else {})
                     for s in stories if not all(i in cut for i in s["units"])]})
     chosen = set(plan["selected"])
     for s in stories:

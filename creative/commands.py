@@ -25,7 +25,9 @@ NOT = re.compile(r"\b(nechci|nechcem|nechceme|nebudu|nebudem|nemusim|nemusime)\b
 CUT_BACK = re.compile(r"\b(tohle|toto|tohleto|tuhle|tuto|tenhle kus|tento kus|to)\b.{0,20}?\b" + VERB +
                       r"|\b" + VERB + r"\s+(to|tohle|toto)\b"
                       r"|\bned[aá]v(ej|aj) (to|tohle|toto) (do videa|tam)|\b(tohle|toto|to) (tam )?ned[aá]v(ej|aj)\b"
-                      r"|\b(tohle|toto|to) (bylo|bol[oa]?) mimo zaznam")
+                      r"|\b(tohle|toto|to) (bylo|bol[oa]?) mimo zaznam"
+                      r"|\b(tohle|toto|to)\b.{0,12}\bdo videa\b.{0,8}\b(dat|davat) nemu\w*"
+                      r"|\b(tohle|toto|to)\b.{0,12}\bnemu\w* .{0,8}\bdo videa\b")
 OFF_ON = re.compile(r"\bmimo zaznam|\boff record|\bteď nenahrava|\bted nenahrava|\bpauza nahravani")
 OFF_END = re.compile(r"\b(zpatky|zpet|spat|naspat) (na zaznam|ve videu|v nahravani|nahravame)|\bjsme zpatky|\bsme spat"
                      r"|\buz (zase |znova |zas )?nahrava|\b(zase|znova) nahrava|\bback on record")
@@ -85,6 +87,57 @@ def intro(units):
     return out
 
 
+# private life (school-leaving party, drinking): an editor drops the whole chat, not just the line with the word
+PRIVATE = re.compile(r"\b(maturak\w*|maturitak\w*|after\w*|vychlast\w*|chlast\w*|opil\w*|ozral\w*|kocovin\w*|alkohol\w*|panak\w*"
+                     r"|tatran\w*|vodk\w*|slivovic\w*)\b")
+PRIV_GAP, PRIV_HITS, PRIV_MAX = 90.0, 2, 240.0     # lines with such words <= 90 s apart; 2+ of them; at most 4 min cut
+# what the video promises must stay: the plan in the intro, and the "rate" he announced
+PLAN = re.compile(r"\b(v (tomto|tomhle|dnesnim|dnesnom|dnesnim) (videu|dilu|diele)|co nas (dneska |dnes )?(ceka|caka))\b")
+PROMISE = re.compile(r"\b(udelat|udelame|udelam|delam|urobime|spravime|jdeme|pojdme|ideme)\b(\s+si)?\s+(\w+\s+)?"
+                     r"(rate|reit|rejt|raid|red|recenz\w*|hodnocen\w*|review|ohodnot\w*|zhodnot\w*)\s+(.+)")
+DEMO = {"tohle", "tohohle", "toho", "tento", "tenhle", "tenhleten", "ten", "ta", "to", "toto", "tuto", "tu", "tyto", "teto", "tohto", "tieto"}
+PROMISE_IN = 180.0                                  # the payoff comes within 3 min
+
+
+def _story(us, u):
+    return [v for v in us if u.get("story") and v.get("story") == u["story"]] or [u]
+
+
+def private(us):
+    out, run = [], []
+    for u in [u for u in us if PRIVATE.search(_n(u["text"]))] + [None]:
+        if u and (not run or (u.get("take") == run[-1].get("take") and u["s"] - run[-1]["e"] <= PRIV_GAP)):
+            run.append(u)
+            continue
+        if len(run) >= PRIV_HITS:
+            a, b = _story(us, run[0])[0], _story(us, run[-1])[-1]
+            if b["e"] - a["s"] > PRIV_MAX:
+                a, b = run[0], run[-1]
+            grp = [v for v in us if v.get("take") == a.get("take") and a["s"] <= v["s"] <= b["s"]]
+            out.append({"kind": "cut", "s": a["s"], "e": b["e"], "units": [v["id"] for v in grp], "said": "soukromé řeči"})
+        run = [u] if u else []
+    return out
+
+
+def keep(us):
+    out = []
+    for u in us:
+        t = _n(u["text"])
+        if PLAN.search(t) and u["s"] - us[0]["s"] <= INTRO_IN:
+            out.append({"kind": "keep", "units": [v["id"] for v in _story(us, u)], "said": "plán videa v intru"})
+        m = PROMISE.search(t)
+        if m:
+            obj = next((w for w in re.findall(r"\w+", m.group(5)) if w not in DEMO and len(w) >= 3), None)
+            if obj:
+                stem = obj[:4]
+                hit = [v for v in us if v.get("take") == u.get("take") and u["e"] <= v["s"] <= u["e"] + PROMISE_IN
+                       and re.search(r"\b" + stem, _n(v["text"]))]
+                ids = {w["id"] for v in hit for w in _story(us, v)}
+                if ids:
+                    out.append({"kind": "keep", "units": [v["id"] for v in us if v["id"] in ids], "said": u["text"]})
+    return out
+
+
 def find(units):
     us = sorted(units, key=lambda u: (u.get("take"), u["s"]))
     out, used = [], set()
@@ -118,7 +171,7 @@ def find(units):
             continue
         used |= {g["id"] for g in grp}
         out.append({"kind": "cut", "s": grp[0]["s"], "e": grp[-1]["e"], "units": [g["id"] for g in grp], "said": u["text"]})
-    return out + intro(units)
+    return out + intro(units) + private(us) + keep(us)
 
 
 if __name__ == "__main__":
@@ -145,4 +198,18 @@ if __name__ == "__main__":
     fn = [U("a", 0, 5, "už běží"), U("b", 18, 20, "tři, dva, jedna"), U("c", 23, 29, "Ahoj krásní hráči, dneska nová sezóna"),
           U("d", 40, 42, "Čau čau čau lidi čau"), U("e", 72, 75, "skin vypadá libově")]
     assert intro(fn) == [], intro(fn)          # the co-player's "čau lidi" is the same intro, one try: nothing cut
+    assert find([U("n", 0, 2, "Toto asi do videa dát nemůžu")])[0]["kind"] == "cut"
+    S = lambda i, s, t, st: dict(U(i, s, s + 3, t), story=st)
+    pv = [S("a", 0, "dám si kofolu", "s1"), S("b", 10, "jak jsem na to maturáko, kolik jsem vychlastal", "s2"),
+          S("c", 30, "dvě zelený, jednu modrou", "s2"), S("d", 50, "byl jsem unavený", "s3"),
+          S("e", 70, "říkal jsem ať nechodíš na to after", "s4"), S("f", 80, "přišel jsem v jednu", "s4"),
+          S("g", 300, "jdeme do lokace", "s5"), S("h", 400, "after update je to lepší", "s6")]
+    assert [x["units"] for x in private(pv)] == [["b", "c", "d", "e", "f"]], private(pv)   # one "after" alone cuts nothing
+    pr = [S("a", 0, "můžeme rovnou udělat raid tohle skinu", "s1"), S("b", 20, "mám full loot", "s2"),
+          S("c", 60, "takže dělám si red, samotnej skin má hezký varianty", "s3"), S("d", 70, "efekty pěkný", "s3"),
+          S("e", 100, "skin jako takovej 7 z 10", "s4"), S("f", 500, "nový skin", "s5"),
+          S("g", 510, "co nás dneska čeká, Stormbreaker", "s6")]
+    k = keep(pr)
+    assert k[0]["units"] == ["c", "d", "e"], k            # the rate itself; not the loot chat, not a skin 8 min later
+    assert not any(x["said"] == "plán videa v intru" for x in keep(pr[:1]))
     print("commands ok")
