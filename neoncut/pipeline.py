@@ -4,7 +4,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import reference, layout, learn, ai, asr, assets, download, kontrola, media, screen, shorts, sound, story, thumbnail
+from . import reference, layout, learn, ai, asr, assets, critic, download, kontrola, media, screen, shorts, sound, story, thumbnail
 from .config import FPS, STYLES, VIDEO_EXT
 from .mix import mix
 from .render import render
@@ -150,6 +150,9 @@ def analyze(p):
         stories += s
     if use_ai and o["web_media"]:
         story.memes(stories, units, takes, snd, p, p.dir / "frames", lib)
+    if use_ai and ai.start(p.log, kind="smart"):       # the critic: private talk, promises and their payoff, the plan
+        p.progress("ai", 0.9, "Kritik příběhů")
+        critic.review(stories, p.log)
     st_ = style_for(p, o)
     ai.stop()
     total = sum(s["e"] - s["s"] for s in stories)

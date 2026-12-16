@@ -1,0 +1,65 @@
+"""Kritik: a second opinion on the stories, from the local AI, so the cut needs no human to catch the classic mistakes.
+Asked once per story in the analysis (cached; reselect uses what is stored in story["critic"]):
+  private – private life, not the game (the after-party, drinking, school…): out of the video
+  promise – "I'll rate this skin now": then the stories within PROMISE_IN s are asked if they are the payoff
+  plan    – the intro tells what the video will be about: it stays
+Log-odds (ai.yes); the thresholds are set on the Fortnite recording of 16. 12. (see analyza/critic_eval.py)."""
+from . import ai
+
+# E4B ("smart"): on the Fortnite of 16. 12. private talk 0.09–0.59 vs ≤ 0.10 elsewhere, plan 2.9 vs ≤ −0.2, the rate's
+# payoff the only one found. E2B could not tell private talk at all (−11), so the critic runs on the smart model.
+PRIVATE_YES, PROMISE_YES, PAYOFF_YES, PLAN_YES = 0.3, 1.5, 1.0, 1.5
+PRIVATE_NEAR = 60.0     # private talk is a conversation: two neighbouring stories, one alone is no proof
+PROMISE_IN, PLAN_IN, MIN_SCORE = 180.0, 600.0, 0.3
+Q_PRIVATE = ("Je tento úsek hlavně soukromá řeč mimo hru (večírek, alkohol, škola, práce, rodina, vztahy, zdraví), "
+             "kterou by youtuber do herního videa nedal?")
+Q_PROMISE = "Ohlašuje hráč v tomto úseku, že hned potom něco udělá nebo ukáže (třeba hodnocení skinu, test, výzvu)?"
+Q_PLAN = "Říká tu hráč divákům, o čem bude dnešní video (plán dílu, co nás čeká)?"
+Q_PAYOFF = "Je úsek B splněním toho, co hráč ohlásil v úseku A (B je to slíbené hodnocení, test, výzva…)?"
+
+
+def _t(s, n=700, end=False):
+    return s["text"][-n:] if end else s["text"][:n]
+
+
+def review(stories, log=print):
+    """Fills story["critic"] = {private, promise, plan, payoff_of}; stories already reviewed are skipped."""
+    todo = [s for s in stories if "critic" not in s and s["score"] >= MIN_SCORE and s.get("kind") == "talk"]
+    if todo:
+        log(f"Kritik: posuzuji {len(todo)} příběhů (soukromé řeči, sliby, plán videa)")
+    for s in todo:
+        ctx = f"Úsek hrubého záznamu: {_t(s)}"
+        c = {"private": round(ai.yes(ctx, Q_PRIVATE), 2),
+             "promise": round(ai.yes(f"Úsek hrubého záznamu (konec): {_t(s, 500, end=True)}", Q_PROMISE), 2)}
+        if s["s"] - min(x["s"] for x in stories if x["take"] == s["take"]) <= PLAN_IN:
+            c["plan"] = round(ai.yes(ctx, Q_PLAN), 2)
+        s["critic"] = c
+    for s in todo:
+        if s["critic"]["promise"] < PROMISE_YES:
+            continue
+        nxt = [x for x in stories if x["take"] == s["take"] and s["e"] <= x["s"] <= s["e"] + PROMISE_IN and x is not s][:3]
+        for x in nxt:
+            lo = ai.yes(f"Úsek A (konec): {_t(s, 400, end=True)}\n\nÚsek B: {_t(x, 500)}", Q_PAYOFF)
+            if lo >= PAYOFF_YES:
+                x.setdefault("critic", {})["payoff_of"] = s["id"]
+    for s in stories:
+        s.setdefault("critic", {})
+
+
+def private_ids(stories):
+    """Private talk: a story the critic flags whose neighbour (within PRIVATE_NEAR s) it flags too.
+    shortcut: calibrated on one recording, the margin is small (0.3); keyword rules in creative/commands.py back it up."""
+    f = [s for s in stories if s.get("critic", {}).get("private", -99) >= PRIVATE_YES]
+    return {s["id"] for s in f for x in f if x is not s and x["take"] == s["take"]
+            and min(abs(x["s"] - s["e"]), abs(s["s"] - x["e"])) <= PRIVATE_NEAR}
+
+
+def plan(s):
+    return s.get("critic", {}).get("plan", -99) >= PLAN_YES
+
+
+if __name__ == "__main__":
+    S = lambda i, s, e, pv: {"id": i, "take": "t", "s": s, "e": e, "critic": {"private": pv}}
+    st = [S("a", 0, 20, 0.5), S("b", 30, 50, 0.4), S("c", 300, 320, 0.9), S("d", 400, 420, -3)]
+    assert private_ids(st) == {"a", "b"}, private_ids(st)          # c alone is no proof
+    print("critic ok")

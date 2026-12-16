@@ -404,18 +404,28 @@ def select(stories, units, opts, style, total):
     by_id = {u["id"]: u for u in units}
     cmds = find(units)                                  # the author's own "tohle vystřihni" / "mimo záznam" / "time lapse"
     cut = {i for c in cmds if c["kind"] == "cut" for i in c["units"]}
+    from . import critic                               # the AI's second opinion, stored in the analysis
+    for s in stories:
+        if s["id"] in critic.private_ids(stories):
+            cut |= set(s["units"])
     must = {i for c in cmds if c["kind"] == "keep" for i in c["units"]} - cut   # the intro's plan, an announced rate
+    must |= {i for s in stories if critic.plan(s) for i in s["units"]} - cut
+    pairs = {s["critic"]["payoff_of"] for s in stories if s.get("critic", {}).get("payoff_of")} | \
+        {s["id"] for s in stories if s.get("critic", {}).get("payoff_of")}
+    must |= {i for s in stories if s["id"] in pairs for i in s["units"]} - cut   # promise + its payoff: a whole little story
     for u in units:
         u["cmd_cut"] = u["id"] in cut
         u.pop("lapse", None)
     for c in cmds:
         if c["kind"] == "lapse":
             by_id[c["units"][0]]["lapse"] = [c["s"], c["e"], c["speed"]]
-    plan = plan_stories({
-        "target": opts["target_minutes"] * 60, "keep": style["keep"], "cold_open": bool(opts["cold_open"]),
-        "stories": [{k: s.get(k) for k in ("id", "kind", "s", "e", "score", "premise", "title")} | {"punch": bool(s["punch"])}
-                    | ({"score": max(s["score"], 1.0)} if must & set(s["units"]) else {})
-                    for s in stories if not all(i in cut for i in s["units"])]})
+    def run():
+        return plan_stories({
+            "target": opts["target_minutes"] * 60, "keep": style["keep"], "cold_open": bool(opts["cold_open"]),
+            "stories": [{k: s.get(k) for k in ("id", "kind", "s", "e", "score", "premise", "title")} | {"punch": bool(s["punch"])}
+                        | ({"score": max(s["score"], 1.0)} if must & set(s["units"]) else {})
+                        for s in stories if not all(i in cut for i in s["units"])]})
+    plan = run()
     chosen = set(plan["selected"])
     for s in stories:
         s["selected"] = s["id"] in chosen
