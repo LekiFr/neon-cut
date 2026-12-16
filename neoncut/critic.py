@@ -9,12 +9,16 @@ from . import ai
 # E4B ("smart"): on the Fortnite of 16. 12. private talk 0.09–0.59 vs ≤ 0.10 elsewhere, plan 2.9 vs ≤ −0.2, the rate's
 # payoff the only one found. E2B could not tell private talk at all (−11), so the critic runs on the smart model.
 PRIVATE_YES, PROMISE_YES, PAYOFF_YES, PLAN_YES = 0.3, 1.5, 1.0, 1.5
+DULL_LO, DULL_HI, DULL_W = -3.0, -1.0, 0.08   # 'dull' is a ranking, not a verdict (SMii7Y: logistics −1.6…−0.9, action
+                                              # and reactions −3.9…−3.5): a small minus, never a cut
 PRIVATE_NEAR = 60.0     # private talk is a conversation: two neighbouring stories, one alone is no proof
 PROMISE_IN, PLAN_IN, MIN_SCORE = 180.0, 600.0, 0.3
 Q_PRIVATE = ("Je tento úsek hlavně soukromá řeč mimo hru (večírek, alkohol, škola, práce, rodina, vztahy, zdraví), "
              "kterou by youtuber do herního videa nedal?")
 Q_PROMISE = "Ohlašuje hráč v tomto úseku, že hned potom něco udělá nebo ukáže (třeba hodnocení skinu, test, výzvu)?"
 Q_PLAN = "Říká tu hráč divákům, o čem bude dnešní video (plán dílu, co nás čeká)?"
+Q_DULL = ("Je tento úsek hlavně řešení hry (kam jít, co kam dát, jaký předmět hledat, co zmáčknout) bez vtipu, "
+          "napětí nebo silné reakce, takže by diváka, který hru nezná, nudil?")
 Q_PAYOFF = "Je úsek B splněním toho, co hráč ohlásil v úseku A (B je to slíbené hodnocení, test, výzva…)?"
 
 
@@ -34,6 +38,9 @@ def review(stories, log=print):
         if s["s"] - min(x["s"] for x in stories if x["take"] == s["take"]) <= PLAN_IN:
             c["plan"] = round(ai.yes(ctx, Q_PLAN), 2)
         s["critic"] = c
+    dull = [s for s in stories if "critic" in s and "dull" not in s["critic"] and s["score"] >= MIN_SCORE and s.get("kind") == "talk"]
+    for s in dull:                                  # asked of older analyses too (a newer question)
+        s["critic"]["dull"] = round(ai.yes(f"Úsek hrubého záznamu: {_t(s)}", Q_DULL), 2)
     for s in todo:
         if s["critic"]["promise"] < PROMISE_YES:
             continue
@@ -54,6 +61,11 @@ def private_ids(stories):
             and min(abs(x["s"] - s["e"]), abs(s["s"] - x["e"])) <= PRIVATE_NEAR}
 
 
+def dull_minus(s):
+    v = s.get("critic", {}).get("dull")
+    return 0.0 if v is None else round(DULL_W * min(1.0, max(0.0, (v - DULL_LO) / (DULL_HI - DULL_LO))), 3)
+
+
 def plan(s):
     return s.get("critic", {}).get("plan", -99) >= PLAN_YES
 
@@ -62,4 +74,5 @@ if __name__ == "__main__":
     S = lambda i, s, e, pv: {"id": i, "take": "t", "s": s, "e": e, "critic": {"private": pv}}
     st = [S("a", 0, 20, 0.5), S("b", 30, 50, 0.4), S("c", 300, 320, 0.9), S("d", 400, 420, -3)]
     assert private_ids(st) == {"a", "b"}, private_ids(st)          # c alone is no proof
+    assert dull_minus({"critic": {"dull": -0.9}}) == DULL_W and dull_minus({"critic": {"dull": -3.9}}) == 0 and dull_minus({}) == 0
     print("critic ok")

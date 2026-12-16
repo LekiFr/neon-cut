@@ -423,7 +423,9 @@ def select(stories, units, opts, style, total):
         return plan_stories({
             "target": opts["target_minutes"] * 60, "keep": style["keep"], "cold_open": bool(opts["cold_open"]),
             "stories": [{k: s.get(k) for k in ("id", "kind", "s", "e", "score", "premise", "title")} | {"punch": bool(s["punch"])}
+                        | {"score": s["score"] - critic.dull_minus(s)}       # game logistics: a small minus
                         | ({"score": max(s["score"], 1.0)} if must & set(s["units"]) else {})
+                        | {"hook_words": _hook_words(s, by_id)}
                         for s in stories if not all(i in cut for i in s["units"])]})
     plan = run()
     chosen = set(plan["selected"])
@@ -440,6 +442,16 @@ def select(stories, units, opts, style, total):
     if hook:
         by_id[hook["punch"]]["hook"] = True
     return hook
+
+
+def _hook_words(s, by_id):
+    """Words the teaser would say: the punchline and the line before it if it is close (as Editor.cut builds it)."""
+    if not s.get("punch") or s["punch"] not in by_id:
+        return 0
+    u, us = by_id[s["punch"]], [by_id[i] for i in s["units"] if i in by_id]
+    k = next((i for i, x in enumerate(us) if x["id"] == u["id"]), 0)
+    prev = us[k - 1] if k > 0 and u["e"] - us[k - 1]["s"] < 7 else None
+    return len(u["words"]) + (len(prev["words"]) if prev else 0)
 
 
 def _trim(s, by_id):
