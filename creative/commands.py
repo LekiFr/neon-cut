@@ -32,6 +32,59 @@ OFF_END = re.compile(r"\b(zpatky|zpet|spat|naspat) (na zaznam|ve videu|v nahrava
 LAPSE = re.compile(r"\b(time ?laps\w*|tajm ?laps\w*|timelaps\w*|zrychl\w*|zryhl\w*)")
 
 
+GREET = re.compile(r"\b(zdravim (vas|vsechny|vsetkych|te)|ahoj (vsichni|vsetci|lidi|ludia|vsem)|cau (lidi|vsichni|ludia)"
+                   r"|vitejte (u|v|pri)|vitajte (u|pri|v|na)|dobry den (vsem|vsetkym)|vas (zdravi|vita))")
+ABORT = re.compile(r"\b(znova|znovu|este raz|jeste jednou|jeste raz|odznova|od zacatku|od zaciatku|pokazil\w*|zkazil\w*"
+                   r"|sorry|pardon|kurva|do pice|do prdele|do riti|pockej|pockaj|blbe|zle|jeste jednou)\b")
+INTRO_IN, NEW_TRY = 600.0, 15.0     # intro attempts are looked for in the first 10 min; a greeting 15 s+ later is a new try
+
+
+COUNT = re.compile(r"\b(tri|3)[ ,.…]+(dva|dve|2)[ ,.…]+(jedna|jeden|1)\b")
+SAME = 0.4                          # a retake repeats the intro: >= 40 % of its first words again
+
+
+def _words(us, n=15):
+    return [w for u in us for w in re.findall(r"\w+", _n(u["text"]))][:n]
+
+
+def intro(units):
+    """Several tries at the intro ("Zdravím vás…" four times): keep the last one, cut the earlier tries and the talk before.
+    A greeting is a NEW try only if it repeats the previous one's words or the previous one was broken off ("ještě jednou",
+    "kurva", "pardon"…). Otherwise it belongs to the same intro (a co-player saying hi). One try: nothing is cut."""
+    out = []
+    for take in sorted({u.get("take") for u in units}, key=str):
+        us = sorted((u for u in units if u.get("take") == take), key=lambda u: u["s"])
+        if not us:
+            continue
+        t0, cands = us[0]["s"], []
+        for i, u in enumerate(us):
+            if u["s"] - t0 > INTRO_IN:
+                break
+            t = _n(u["text"])
+            if COUNT.search(t) and i + 1 < len(us):
+                cands.append(i + 1)                 # "tři, dva, jedna" → the intro starts right after
+            elif GREET.search(t):
+                cands.append(i)
+        tries = []
+        for i in sorted(set(cands)):
+            if not tries:
+                tries.append(i)
+                continue
+            j = tries[-1]
+            if us[i]["s"] - us[j]["s"] <= NEW_TRY:
+                continue
+            before = " ".join(_n(v["text"]) for v in us[j:i])
+            a, b = set(_words(us[j:min(j + 3, i)])), set(_words(us[i:i + 3]))
+            if ABORT.search(before) or (a and len(a & b) / len(a) >= SAME):
+                tries.append(i)
+        if len(tries) < 2:
+            continue
+        cut = us[:tries[-1]]
+        out.append({"kind": "cut", "s": cut[0]["s"], "e": cut[-1]["e"], "units": [u["id"] for u in cut],
+                    "said": f"intro: {len(tries)} pokusů, nechávám poslední"})
+    return out
+
+
 def find(units):
     us = sorted(units, key=lambda u: (u.get("take"), u["s"]))
     out, used = [], set()
@@ -65,7 +118,7 @@ def find(units):
             continue
         used |= {g["id"] for g in grp}
         out.append({"kind": "cut", "s": grp[0]["s"], "e": grp[-1]["e"], "units": [g["id"] for g in grp], "said": u["text"]})
-    return out
+    return out + intro(units)
 
 
 if __name__ == "__main__":
@@ -81,4 +134,15 @@ if __name__ == "__main__":
     assert find([U("y", 0, 2, "toto vystrihni prosím")])[0]["kind"] == "cut"
     assert find([U("z", 0, 2, "to je vyhodnocení zápasu")]) == [] and find([U("z", 0, 2, "to musíme vyhodit")])
     assert find([U("q", 0, 2, "jak to mám vymazať?")]) == [] and find([U("q", 0, 2, "ale to nechcem vyhodiť proste")]) == []
+    it = [U("p", 0, 3, "beží to? okej"), U("q", 5, 9, "Zdravím vás u nového dílu, dneska… kurva, ještě jednou"),
+          U("r", 30, 34, "Zdravím vás u nového dílu, dneska jdeme"), U("s", 35, 40, "na bossa, tak jdeme na to"),
+          U("t", 60, 64, "a teď hrajeme"), U("u", 700, 702, "zdravím vás, pokračujeme")]
+    r = intro(it)
+    assert len(r) == 1 and r[0]["units"] == ["p", "q"], r
+    four = [U(f"x{k}", 40 * k, 40 * k + 5, "tři, dva, jedna") if k % 2 == 0 else U(f"x{k}", 40 * k, 40 * k + 5, "Ahoj krásní hráči, vítejte u dalšího dílu")
+            for k in range(8)]
+    assert intro(four)[0]["units"] == [f"x{k}" for k in range(7)], intro(four)      # 4 tries, the last one stays
+    fn = [U("a", 0, 5, "už běží"), U("b", 18, 20, "tři, dva, jedna"), U("c", 23, 29, "Ahoj krásní hráči, dneska nová sezóna"),
+          U("d", 40, 42, "Čau čau čau lidi čau"), U("e", 72, 75, "skin vypadá libově")]
+    assert intro(fn) == [], intro(fn)          # the co-player's "čau lidi" is the same intro, one try: nothing cut
     print("commands ok")
