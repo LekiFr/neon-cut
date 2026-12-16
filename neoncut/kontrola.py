@@ -18,7 +18,8 @@ def black(out):
     return [(float(a), float(b)) for a, b in re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", txt)]
 
 
-SEEN = 0.85         # template match: the meme there 0.94 (Deadpool, SMii7Y); frames without it up to 0.70
+SEEN = 0.85         # template match: the meme there 0.96–1.0 (SMii7Y); frames without it up to 0.76
+SEEN_LOW, SEEN_GAIN = 0.7, 0.2   # or clearly more than 2.5 s before it (Koala on a dark game: 0.83 vs 0.45 before)
 
 
 def seen(frame, pic):
@@ -34,6 +35,8 @@ def seen(frame, pic):
         if len(ys):
             im = im[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
         im = im[..., :3]
+    h0, w0 = im.shape[:2]                            # and without its white frame: only the picture itself
+    im = im[int(h0 * 0.06):h0 - int(h0 * 0.06), int(w0 * 0.06):w0 - int(w0 * 0.06)]
     im = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY) if im.ndim == 3 else im
     best = 0.0
     for w in np.linspace(0.12, 0.6, 17) * fr.shape[1]:
@@ -74,8 +77,10 @@ def check(p, out, tl, log=print, use_ai=True):
         f = media.thumbnail(str(out), t, str(d / f"o_{i:03d}.jpg"), 640)
         if Path(f).exists() and Path(o["path"]).exists():
             sc = seen(f, o["path"])
-            if sc < SEEN:
-                issues.append((t, f"{o['title']}: na obraze ho nevidím (shoda {sc:.2f})"))
+            b = media.thumbnail(str(out), max(0.0, o["t0"] - 2.5), str(d / f"b_o{i:03d}.jpg"), 640)
+            base = seen(b, o["path"]) if Path(b).exists() else 0.0
+            if sc < SEEN and not (sc >= SEEN_LOW and sc - base >= SEEN_GAIN):
+                issues.append((t, f"{o['title']}: na obraze ho nevidím (shoda {sc:.2f}, před ním {base:.2f})"))
         if Path(o["path"]).exists() and assets.blank(o["path"]) >= assets.BLANK:
             issues.append((t, f"{o['title']}: prázdná šablona memu (bílá pole)"))
     vids = [(i, o) for i, o in enumerate(tl.get("overlays", [])) if o["kind"] == "vmeme"]
