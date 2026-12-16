@@ -75,7 +75,9 @@ def check(p, out, tl, log=print, use_ai=True):
     for i, o in pics:                                # a picture: found in the frame by matching it, no guessing
         t = (o["t0"] + o["t1"]) / 2
         f = media.thumbnail(str(out), t, str(d / f"o_{i:03d}.jpg"), 640)
-        if Path(f).exists() and Path(o["path"]).exists():
+        if not Path(f).exists():
+            issues.append((t, f"{o['title']}: v tom čase video nemá snímek (meme mimo video?)"))
+        elif Path(o["path"]).exists():
             sc = seen(f, o["path"])
             b = media.thumbnail(str(out), max(0.0, o["t0"] - 2.5), str(d / f"b_o{i:03d}.jpg"), 640)
             base = seen(b, o["path"]) if Path(b).exists() else 0.0
