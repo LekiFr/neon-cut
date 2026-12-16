@@ -19,7 +19,8 @@ from .protocol import OP_CZ, Talk
 from .rules import match, parse, plain
 
 # shortcut: Fortnite HUD positions (1080p, default HUD) – other games / HUD layouts would need their own table
-FOCUS = [(re.compile(r"^(map[auyěo]?|mapk\w*|zón\w*|zon[auyě]|kruh\w*|storm\w*|bouř\w*|búrk\w*)$", re.I), (0.915, 0.12)),
+# "na mapu / na mapě" = looking at the minimap; "mapa nová" (the season's map) or "Stormbreaker" (a weapon) is not
+FOCUS = [(re.compile(r"^(map[uě]|mapk[uyě]|mapce|zón\w*|zon[auyě]|kruh\w*|storm(u|em|y)?|bouř\w*|búrk\w*)$", re.I), (0.915, 0.12)),
          (re.compile(r"^(hp|shield\w*|štít\w*|život\w*|heal\w*|medkit\w*|bandáž\w*|slurp\w*)$", re.I), (0.14, 0.86)),
          (re.compile(r"^(zbra[nň]\w*|brokovnic\w*|shotgun\w*|sniper\w*|pušk\w*|samopal\w*|smg|ammo|náboj\w*|"
                      r"inventář\w*|granát\w*)$", re.I), (0.79, 0.9))]
