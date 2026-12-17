@@ -413,6 +413,7 @@ def select(stories, units, opts, style, total):
     pairs = {s["critic"]["payoff_of"] for s in stories if s.get("critic", {}).get("payoff_of")} | \
         {s["id"] for s in stories if s.get("critic", {}).get("payoff_of")}
     must |= {i for s in stories if s["id"] in pairs for i in s["units"]} - cut   # promise + its payoff: a whole little story
+    must |= {i for s in stories if s.get("dej") for i in s["units"]} - cut    # the story of the recording: its skeleton (dej.py)
     for u in units:
         u["cmd_cut"] = u["id"] in cut
         u.pop("lapse", None)
@@ -436,9 +437,12 @@ def select(stories, units, opts, style, total):
         must |= need
         plan = run()
         chosen = set(plan["selected"])
+    chosen |= _bridges(stories, chosen, cut)          # scenes, not snippets: what lies between two close stories
     for s in stories:
         s["selected"] = s["id"] in chosen
-        s["brain"] = plan["why"].get(s["id"], "")
+        s["brain"] = plan["why"].get(s["id"], "") or ("spojuje scénu" if s["id"] in chosen else "")
+        if s.get("dej") and s["id"] in chosen:
+            s["brain"] = f"kostra děje ({s['dej']['role']}): {s['dej']['co']}"
     for s in stories:
         _trim(s, by_id)
     for i in cut:
@@ -462,6 +466,23 @@ def _worth(s, by_id):
                for i in s["units"] if i in by_id)
     fun = critic.fun_plus(s)
     return s["score"] - critic.dull_minus(s) + (max(0.0, fun) + MEME_BONUS if sure else fun)
+
+
+SCENE_GAP, BRIDGE_MAX = 45.0, 40.0   # two chosen stories ≤ 45 s apart in the recording: the ≤ 40 s between them stays
+
+
+def _bridges(stories, chosen, cut):
+    """Stories that join two close chosen ones into one scene (the user: "nakouskované, nevím jak se tam dostali")."""
+    ss = sorted(stories, key=lambda s: (s["take"], s["s"]))
+    ch = [s for s in ss if s["id"] in chosen]
+    out = set()
+    for a, b in zip(ch, ch[1:]):
+        if a["take"] != b["take"] or b["s"] - a["e"] > SCENE_GAP:
+            continue
+        mid = [x for x in ss if x["take"] == a["take"] and a["e"] <= x["s"] and x["e"] <= b["s"] and x["id"] not in chosen]
+        if mid and sum(x["e"] - x["s"] for x in mid) <= BRIDGE_MAX and not any(set(x["units"]) & cut for x in mid):
+            out |= {x["id"] for x in mid}
+    return out
 
 
 def _hook_words(s, by_id):
@@ -497,3 +518,11 @@ def _trim(s, by_id):
         for u in tail[2:]:                             # reactions: keep two, then only what still refers back
             cut = cut or not DEP.search(norm(u["text"]) + " ")
             u["selected"] = not cut
+
+
+if __name__ == "__main__":       # self-check
+    S = lambda i, a, e: {"id": i, "take": "t", "s": a, "e": e, "units": [i]}
+    st = [S("a", 0, 20), S("b", 25, 40), S("c", 50, 60), S("d", 300, 320), S("e", 330, 400), S("f", 410, 430)]
+    assert _bridges(st, {"a", "c", "d", "f"}, set()) == {"b"}      # e (70 s) is too long to be a bridge
+    assert _bridges(st, {"a", "c"}, {"b"}) == set()                 # a cut never comes back as a bridge
+    print("story ok")

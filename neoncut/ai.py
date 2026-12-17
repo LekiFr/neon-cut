@@ -35,9 +35,11 @@ def mmproj():
 
 
 def model(kind="main"):
-    """main: the fast model for the hundreds of story questions; smart: the bigger one where it pays off (memes:
+    """main and smart are both the biggest model now (see below); smart was the one where it paid off first (memes:
     measured on 76 hand-labelled moments, E4B tells what happens in a moment far better than E2B)."""
-    order = ("gemma-4-E4B*.gguf", "gemma-4-E2B*.gguf") if kind == "smart" else ("gemma-4-E2B*.gguf", "gemma-4-E4B*.gguf")
+    # 17. 12.: the result counts, not the speed (the user) – the biggest model that fits 8 GB RAM does everything;
+    # E2B only if E4B is missing. 12B+ models need 8–16 GB for themselves: they do not run on this PC.
+    order = ("gemma-4-E4B*.gguf", "gemma-4-E2B*.gguf")
     for pat in order + ("gemma*.gguf",):
         found = sorted(p for p in MODELS_DIR.glob(pat) if not p.name.startswith("mmproj"))
         if found:
