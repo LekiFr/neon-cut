@@ -41,7 +41,10 @@ def smii():
     m = tl["frames"] / 30 / 60
     out = [
         ("SMii7Y: teaser má kontext (6+ slov), ne holé „Oh my gosh.“", len(hook.split()) >= 6),
-        ("SMii7Y: automatická délka bez vaty (10–16 min z 1 h 44)", 10 <= m <= 16),
+        ("SMii7Y: bez vaty – každá scéna je silný moment, kostra děje, spojka nebo musí zůstat; 10–20 min",
+         10 <= m <= 20 and all((s.get("brain") or "").startswith(("silný příběh", "kostra děje", "spojuje scénu", "musí zůstat",
+                                                                    "náhrada", "přidal jsi"))
+                               for s in sel)),
         ("SMii7Y: video končí rozloučením „See you guys“", "See you guys" in (sel[-1].get("text") or "")),
         ("SMii7Y: silné momenty zůstávají (Police finish, death count, face full of a jaw)",
          has("Police finish") and has("death count") and has("face full of a jaw")),
