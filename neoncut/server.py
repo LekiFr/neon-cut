@@ -9,7 +9,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import download, learn, manual, media, pipeline
+from . import story, download, learn, manual, media, pipeline
 from .config import DEFAULTS, STYLES, WEB_DIR, load_settings, save_settings
 from .project import Project
 
@@ -260,6 +260,10 @@ class Handler(BaseHTTPRequestHandler):
                 for u in p.state["units"]:
                     if u["id"] in usel:
                         u["selected"] = bool(usel[u["id"]])
+                for s in p.state["stories"]:                # the user's own pick shows in the script too
+                    if s["id"] in sel and sel[s["id"]] and not s.get("brain"):
+                        s["brain"] = "přidal jsi ručně"
+                p.state["scenar"] = story.scenar(p.state["stories"], p.state["units"], p.state.get("dej"))
                 p.save()
             elif act == "reselect":
                 pipeline.reselect(p)

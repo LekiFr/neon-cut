@@ -233,15 +233,17 @@ async function startAnalysis() {
 }
 
 /* ---------------- work ---------------- */
-const STEPS = [["davinci", "DaVinci"], ["shorts", "Shorts klipy"], ["thumbs", "Náhledy"], ["download", "Stahování"], ["asr", "Přepis řeči"], ["sound", "Zvuk hry"], ["ai", "AI příběhy"], ["edit", "Střih + animace"], ["mix", "Zvuk"], ["render", "Render"]];
+/* 4.0: the user's flow – the technical stages fall into its phases */
+const PHASES = [["1 Sledování", ["download", "asr", "sound", "ai", "screen"]], ["2 O čem video bude", ["dej"]], ["3 Výběr", ["kritik"]],
+  ["4 Střih + 5 Vizuál", ["edit"]], ["6 Náhled + kontrola", ["mix", "render"]], ["Extra", ["shorts", "thumbs", "davinci"]]];
 function onProgress(e) {
   if (!$("#s-work").classList.contains("on")) show("work");
   setStatus("running");
-  const i = STEPS.findIndex(s => s[0] === e.stage);
-  $("#steps").innerHTML = STEPS.map(([k, n], j) => `<div class="${j === i ? "on" : j < i ? "done" : ""}">${n}</div>`).join("");
+  const i = PHASES.findIndex(p => p[1].includes(e.stage));
+  $("#steps").innerHTML = PHASES.slice(0, 5).map(([n], j) => `<div class="${j === i ? "on" : j < i ? "done" : ""}">${n}</div>`).join("");
   $("#bar").style.width = (e.frac * 100).toFixed(1) + "%";
   $("#barMsg").textContent = e.msg || "";
-  $("#workTitle").textContent = (STEPS[i] || ["", "Pracuji"])[1] + " " + Math.round(e.frac * 100) + " %";
+  $("#workTitle").textContent = (PHASES[i] || ["Pracuji"])[0].replace(/^\d \+? ?/, "") + " " + Math.round(e.frac * 100) + " %";
   etaEnd = e.eta == null ? null : Date.now() + e.eta * 1000;
   tickEta();
 }
@@ -278,7 +280,7 @@ function notifyDone(ok, text) {
 async function finished() {
   P = await api(`/api/p/${PID}`);
   setStatus(P.status);
-  if (P.status !== "stopped") notifyDone(P.status !== "error", P.status === "error" ? "Chyba" : P.stage === "review" ? "Video je hotové" : "Analýza hotová – vyber příběhy");
+  if (P.status !== "stopped") notifyDone(P.status !== "error", P.status === "error" ? "Chyba" : P.stage === "review" ? "Video je hotové" : "Scénář je hotový – mrkni, o čem video bude");
   if (P.status === "error") { toast("Chyba: " + P.error); return; }
   if (P.status === "stopped") return show(P.stories ? "paper" : "setup");
   show(P.stage === "review" ? "review" : "paper");
@@ -286,8 +288,26 @@ async function finished() {
 async function stopJob() { await api(`/api/p/${PID}/stop`, {}); toast("Zastavuji…"); }
 
 /* ---------------- paper edit ---------------- */
+function renderScenar() {
+  const sc = P.scenar || {sceny: [], vyhozeno: [], o_cem: {}};
+  const o = sc.o_cem || {}, dej = P.dej || {};
+  const den = Object.values(dej)[0] || {}, kus = k => ((den.denik || [])[k] || {}).a;
+  $("#about").innerHTML = o.hra ? `<div class="kicker">Creative brain prošel celý záznam</div>
+    <div class="big">${esc(o.video || o.cil || "")}</div>
+    <div class="facts"><div><b>Hra</b>${esc(o.hra || "?")}</div><div><b>Hrají</b>${esc(o.hraci || "?")}</div><div><b>Cíl</b>${esc(o.cil || "?")}</div></div>
+    <h3>Zlomy děje</h3><div class="beats">${(o.zlomy || []).map(z => `<div class="beat"><span class="tm">${kus(z.kus) != null ? fmt(kus(z.kus)) : ""}</span><span>${esc(z.co)}</span></div>`).join("")}</div>`
+    : `<span class="muted">Děj záznamu zatím není – vznikne při analýze (krok „O čem video bude“).</span>`;
+  const RC = {"úvod": "úvod", zlom: "zlom", vrchol: "vrchol", konec: "konec", moment: "moment", spojka: "spojka"};
+  $("#scenes").innerHTML = (sc.sceny || []).map(x => `<div class="sc" onclick="document.getElementById('st_${x.id}')?.scrollIntoView({behavior:'smooth',block:'center'})">
+      <span class="tm">${fmt(x.s)}</span><span class="role ${RC[x.role] || "moment"}">${esc(x.role)}</span>
+      <div>${esc(x.text)}<div class="why">${esc(x.proc || "")}</div></div></div>`).join("") || '<span class="muted">Zatím nic.</span>';
+  $("#scCount").textContent = `${(sc.sceny || []).length} scén · ~${sc.minut || 0} min hrubě`;
+  $("#thrown").innerHTML = (sc.vyhozeno || []).map(x => `<div class="thr"><span class="tm">${fmt(x.s)}</span> <b>${esc(x.proc)}</b><div class="muted">${esc(x.text)}</div></div>`).join("") || '<span class="muted small">Nic.</span>';
+  $("#thCount").textContent = (sc.vyhozeno || []).length ? `(${sc.vyhozeno.length})` : "";
+}
 function renderPaper() {
   if (!P || !P.stories) return;
+  renderScenar();
   const f = $("#filter").value, units = {};
   P.units.forEach(u => (units[u.story] = units[u.story] || []).push(u));
   const list = P.stories.filter(s => f === "all" || (f === "sel" && s.selected) || s.kind === f);

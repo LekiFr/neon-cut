@@ -134,3 +134,28 @@ pre{white-space:pre-wrap;background:#05050a;border:1px solid var(--line);border-
 .tk i{font-style:normal;color:var(--lo);font-size:11px;letter-spacing:.04em}.tk.unresolved b{color:var(--bad)}
 .eta{font:700 22px/1.2 inherit;color:var(--hi);margin:-6px 0 18px;font-variant-numeric:tabular-nums}
 .ap{position:relative;padding-right:90px}.ap .apb{position:absolute;right:4px;top:8px;display:flex;gap:4px}.ap.yes{border-left:3px solid var(--ok)}.ap.no{border-left:3px solid var(--bad);opacity:.55}
+
+/* 4.0: the flow, what the video is about, the script */
+.flow{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 4px}
+.flow span{font:600 11px Consolas,monospace;letter-spacing:.06em;padding:6px 10px;border-radius:8px;background:var(--card);border:1px solid var(--line);color:#cbb8ff}
+.about .big{font-size:19px;font-weight:700;margin:2px 0 12px}
+.about .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.about .facts div{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px}
+.about .facts b{display:block;color:var(--lo);font:600 10px Consolas,monospace;text-transform:uppercase;letter-spacing:.12em;margin-bottom:4px}
+.beats{display:flex;flex-direction:column;gap:4px}
+.beat{display:grid;grid-template-columns:64px 1fr;gap:10px;font-size:13px}
+.beat .tm,.sc .tm{color:var(--cyan);font:600 12px Consolas,monospace}
+.cols.scen{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+.sc{display:grid;grid-template-columns:56px 96px 1fr;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;cursor:pointer}
+.sc:hover{background:rgba(139,92,255,.06)}
+.sc .why{color:var(--lo);font-size:11px;margin-top:2px}
+.role{font:700 10px Consolas,monospace;text-transform:uppercase;letter-spacing:.08em;padding:3px 6px;border-radius:6px;text-align:center;height:fit-content}
+.role.úvod{background:rgba(32,227,255,.15);color:var(--cyan)}
+.role.zlom{background:rgba(139,92,255,.2);color:#cbb8ff}
+.role.vrchol{background:rgba(255,45,139,.2);color:var(--neon)}
+.role.konec{background:rgba(46,229,157,.15);color:var(--ok)}
+.role.moment{background:rgba(255,194,61,.15);color:var(--warn)}
+.role.spojka{background:rgba(141,141,170,.15);color:var(--lo)}
+.thr{padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}
+.thr b{color:var(--bad);font-weight:600}
+@media(max-width:900px){.cols.scen,.about .facts{grid-template-columns:1fr}}

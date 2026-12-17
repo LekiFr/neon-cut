@@ -397,6 +397,9 @@ def memes(stories, units, takes, snd, project, frames_dir, lib=None):
                 + (", AI viděla i obraz." if ai.mmproj() else "."))
 
 
+from creative.stories import KEEP_RATIO
+
+
 def select(stories, units, opts, style, total):
     """Which stories make the video and the cold-open hook: decided by the creative brain."""
     from creative.stories import plan_stories
@@ -416,13 +419,18 @@ def select(stories, units, opts, style, total):
     must |= {i for s in stories if s.get("dej") for i in s["units"]} - cut    # the story of the recording: its skeleton (dej.py)
     for u in units:
         u["cmd_cut"] = u["id"] in cut
+        u["cut_why"] = next((("soukromá řeč mimo hru" if c["said"] == "soukromé řeči" else
+                              "nepovedený pokus o intro" if c["said"].startswith("intro") else
+                              f"tvůj hlasový příkaz: „{c['said'][:60]}“") for c in cmds if c["kind"] == "cut" and u["id"] in c["units"]), None)
         u.pop("lapse", None)
     for c in cmds:
         if c["kind"] == "lapse":
             by_id[c["units"][0]]["lapse"] = [c["s"], c["e"], c["speed"]]
+    target = [opts["target_minutes"] * 60]
+
     def run():
         return plan_stories({
-            "target": opts["target_minutes"] * 60, "keep": style["keep"], "cold_open": bool(opts["cold_open"]),
+            "target": target[0], "keep": style["keep"], "cold_open": bool(opts["cold_open"]),
             "stories": [{k: s.get(k) for k in ("id", "kind", "s", "e", "score", "premise", "title")} | {"punch": bool(s["punch"])}
                         | {"score": _worth(s, by_id)}                       # logistics −, real fun +, a sure meme moment +
                         | {"hook_score": _worth(s, by_id)}                  # a forced story is no teaser
@@ -437,7 +445,14 @@ def select(stories, units, opts, style, total):
         must |= need
         plan = run()
         chosen = set(plan["selected"])
-    chosen |= _bridges(stories, chosen, cut)          # scenes, not snippets: what lies between two close stories
+    br = _bridges(stories, chosen, cut)                # scenes, not snippets: what lies between two close stories
+    if br and target[0]:                               # a set length: the bridges count in it
+        S = {s["id"]: s for s in stories}
+        target[0] = max(60.0, target[0] - sum(S[i]["e"] - S[i]["s"] for i in br) * KEEP_RATIO)
+        plan = run()
+        chosen = set(plan["selected"])
+        br = _bridges(stories, chosen, cut)
+    chosen |= br
     for s in stories:
         s["selected"] = s["id"] in chosen
         s["brain"] = plan["why"].get(s["id"], "") or ("spojuje scénu" if s["id"] in chosen else "")
@@ -486,12 +501,24 @@ def scenar(stories, units, dej_res=None):
             role = (s.get("dej") or {}).get("role") or ("spojka" if s.get("brain") == "spojuje scénu" else "moment")
             sc.append({"id": s["id"], "s": s["s"], "e": s["e"], "role": role, "proc": s.get("brain") or "", "text": text})
             continue
-        why = ("tvůj hlasový příkaz („vystřihni“, „mimo záznam“…)" if us and all(u.get("cmd_cut") for u in us)
-               else "soukromá řeč mimo hru" if s["id"] in priv
+        if us and all(u.get("cmd_cut") for u in us):
+            continue                                   # listed with the cut pieces below
+        why = ("soukromá řeč mimo hru" if s["id"] in priv
                else "nuda pro diváka, který hru nezná" if (s.get("critic") or {}).get("dull", -9) > -1.0 and s["score"] >= 0.6
                else None)
         if why:
             out.append({"id": s["id"], "s": s["s"], "e": s["e"], "proc": why, "text": text})
+    run = []                                           # every piece cut by a command / the private-talk rule
+    for u in sorted(units, key=lambda u: (u["take"], u["s"])) + [None]:
+        if u and u.get("cmd_cut") and (not run or (u["take"] == run[-1]["take"] and u.get("cut_why") == run[-1].get("cut_why")
+                                                    and u["s"] - run[-1]["e"] < 20)):
+            run.append(u)
+            continue
+        if run:
+            out.append({"id": run[0].get("story"), "s": run[0]["s"], "e": run[-1]["e"],
+                        "proc": run[0].get("cut_why") or "tvůj hlasový příkaz", "text": " ".join(x["text"] for x in run)[:160]})
+        run = [u] if u and u.get("cmd_cut") else []
+    out.sort(key=lambda x: x["s"])
     return {"o_cem": o_cem, "sceny": sc, "vyhozeno": out,
             "minut": round(sum(x["e"] - x["s"] for x in sc) * 0.78 / 60, 1)}
 
@@ -555,6 +582,8 @@ if __name__ == "__main__":       # self-check
     assert _bridges(st, {"a", "c"}, {"b"}) == set()                 # a cut never comes back as a bridge
     for x in st:
         x.update(selected=x["id"] in ("a", "d"), score=0.7, text=x["id"], dej={"role": "úvod", "co": "hra"} if x["id"] == "a" else None)
-    sc = scenar(st, [{"id": "b", "story": "b", "cmd_cut": True}], {"t": {"pribeh": {"hra": "X"}}})
-    assert [x["role"] for x in sc["sceny"]] == ["úvod", "moment"] and sc["vyhozeno"][0]["id"] == "b" and sc["o_cem"]["hra"] == "X", sc
+    sc = scenar(st, [{"id": "b1", "story": "b", "take": "t", "s": 26, "e": 30, "text": "b", "cmd_cut": True, "cut_why": "soukromá řeč mimo hru"}],
+                {"t": {"pribeh": {"hra": "X"}}})
+    assert [x["role"] for x in sc["sceny"]] == ["úvod", "moment"] and sc["vyhozeno"][0]["proc"] == "soukromá řeč mimo hru" \
+        and sc["o_cem"]["hra"] == "X", sc
     print("story ok")

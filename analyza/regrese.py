@@ -83,6 +83,11 @@ def main():
         ("autor (LekiFr) vizitku nedostává", card("LekiFr_") is None and not any(x["style"] == "nick" and "LEKI" in x["text"].upper() for x in tl["text"])),
         ("video ~20 min (styl Smusa)", 17 <= tl["frames"] / fps / 60 <= 22),
         ("žádný záběr nezačíná ani nekončí uvnitř slova", not __import__("midword").count(st)[1]),
+        ("4.0 scénář: vyhozeno se správným důvodem (maturák = soukromé, „do videa dát nemůžu“ = tvůj příkaz)",
+         any(x["proc"] == "soukromá řeč mimo hru" for x in st.get("scenar", {}).get("vyhozeno", []))
+         and any(x["proc"].startswith("tvůj hlasový příkaz") for x in st.get("scenar", {}).get("vyhozeno", []))),
+        ("4.0 scénář: každá vybraná scéna má roli a důvod",
+         bool(st.get("scenar", {}).get("sceny")) and all(x["role"] and x["proc"] for x in st["scenar"]["sceny"])),
         ("žádný otřes do běžné řeči bez pointy",
          not any(c["kind"] in ("talk", "hook") and s["a"] < 10 and not any(abs(q["t"] - s["t"]) <= 1.5 for q in c["motion"]["punch"])
                  for c in tl["clips"] for s in c["motion"].get("shake", []))),
