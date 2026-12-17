@@ -124,7 +124,7 @@ def analyze(p):
         p.log(f"Zkušební režim: jen prvních {o['trial_minutes']} minut záznamu.")
     if not takes:
         raise RuntimeError("Ve složce nejsou žádná videa.")
-    p.plan([(k, t["duration"] / 60) for t in takes for k in ("asr", "sound", "ai", "screen")])
+    p.plan([(k, t["duration"] / 60) for t in takes for k in ("asr", "sound", "ai", "screen", "dej", "kritik")])
     p.log(f"Footage: {len(takes)} videí, {sum(t['duration'] for t in takes) / 60:.1f} min.")
     lib = assets.scan(assets_dir(p), p.log)
     use_ai = o["local_ai"] and ai.available()
@@ -148,13 +148,13 @@ def analyze(p):
             screen.apply(s, t["id"], screen.scan(t["path"], p.dir / "screen" / t["id"], lambda f, m: p.progress("screen", f, m)), p.log)
         units += u
         stories += s
+    if use_ai and ai.start(p.log, kind="smart"):       # 2. what the recording is about: the producer watches it all
+        p.progress("dej", 0, "Creative brain prochází celý záznam")
+        dej.analyze(p, stories, units, takes, p.log)
+        p.progress("kritik", 0, "Co do videa nepatří")   # 3. then it throws out what does not fit
+        critic.review(stories, p.log)
     if use_ai and o["web_media"]:
         story.memes(stories, units, takes, snd, p, p.dir / "frames", lib)
-    if use_ai and ai.start(p.log, kind="smart"):       # the critic: private talk, promises and their payoff, the plan
-        p.progress("ai", 0.9, "Kritik příběhů")
-        critic.review(stories, p.log)
-        p.progress("ai", 0.95, "Děj celého záznamu")      # the producer watches it all first, then chooses (dej.py)
-        dej.analyze(p, stories, units, takes, p.log)
     st_ = style_for(p, o)
     ai.stop()
     total = sum(s["e"] - s["s"] for s in stories)
@@ -166,7 +166,8 @@ def analyze(p):
         for s in stories:
             if s["take"] == t["id"] and not s.get("thumb"):
                 s["thumb"] = media.thumbnail(t["path"], s["s"] + 1, str(p.dir / f"th_{s['id']}.jpg"))
-    p.set(takes=takes, assets=lib, units=units, stories=stories, hook=hook["id"] if hook else None, stage="paper")
+    p.set(takes=takes, assets=lib, units=units, stories=stories, hook=hook["id"] if hook else None, stage="paper",
+          scenar=story.scenar(stories, units, p.state.get("dej")))
     p.save()
 
 
@@ -174,7 +175,7 @@ def reselect(p):
     st, o = p.state, p.options()
     total = sum(s["e"] - s["s"] for s in st["stories"])
     hook = story.select(st["stories"], st["units"], o, style_for(p, o), total)
-    p.set(hook=hook["id"] if hook else None)
+    p.set(hook=hook["id"] if hook else None, scenar=story.scenar(st["stories"], st["units"], st.get("dej")))
     p.save()
 
 

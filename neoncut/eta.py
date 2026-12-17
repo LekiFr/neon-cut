@@ -14,8 +14,8 @@ FILE = CACHE_DIR / "casy.json"
 _lock = threading.Lock()
 # seconds per minute of footage / of the video being made / per job – measured 14. 12. 2026 (i3-N305, 8 GB)
 # render: final via Quick Sync / x264 CBR (the exact-bitrate final is slower), preview, DaVinci's clean video
-SEED = {"asr": 28.0, "sound": 4.0, "ai": 36.0, "screen": 18.0, "edit": 0.5, "mix": 7.2, "render": 46.0, "render_cbr": 66.0,
-        "render_preview": 46.0, "render_davinci": 46.0, "thumbs": 540.0, "shorts": 600.0}
+SEED = {"asr": 28.0, "sound": 4.0, "ai": 72.0, "screen": 18.0, "dej": 20.0, "kritik": 12.0, "edit": 0.5, "mix": 7.2, "render": 46.0, "render_cbr": 66.0,
+        "render_preview": 60.0, "render_davinci": 46.0, "thumbs": 540.0, "shorts": 600.0}
 CACHED = {"asr", "sound"}  # stages that may come from the cache in seconds
 KEEP = 5                 # the mean follows the last ~5 jobs
 
@@ -95,21 +95,21 @@ if __name__ == "__main__":       # self-check on a temporary file, with a fake c
     clock = [1000.0]
     time.time = lambda: clock[0]
     e = Eta([("asr", 100), ("sound", 100), ("ai", 100)])
-    assert e.update("asr", 0) == 100 * (28 + 4 + 36)            # right at the start: the whole job
+    assert e.update("asr", 0) == 100 * (28 + 4 + 72)            # right at the start: the whole job
     clock[0] += 1400                                             # half of the transcript in half the expected time
-    assert e.update("asr", 0.5) == 1400 + 100 * (4 + 36)         # its own pace counts fully at 50 %
+    assert e.update("asr", 0.5) == 1400 + 100 * (4 + 72)         # its own pace counts fully at 50 %
     clock[0] += 1400
     e.update("sound", 0)                                         # asr took 2800 s for 100 min → 28 s/min, kept
     clock[0] += 5
     e.update("ai", 0)                                            # sound took 5 s of 400 expected: cached, not learned
     assert _load() == {"asr": [1, 28.0]}, _load()
-    clock[0] += 7200                                             # the AI took twice as long as expected
+    clock[0] += 14400                                            # the AI took twice as long as expected
     e.finish(True)
-    assert _load()["ai"] == [1, 72.0]
-    assert Eta([("ai", 10)]).update("ai", 0) == 720              # the next job expects the new speed
+    assert _load()["ai"] == [1, 144.0]
+    assert Eta([("ai", 10)]).update("ai", 0) == 1440             # the next job expects the new speed
     t = Eta([("thumbs", 1)]); t.update("thumbs", 0); clock[0] += 120; t.finish(True)
     assert _load()["thumbs"] == [1, 120.0]                       # faster than expected, but real: learned
     p = Eta([("edit", 30), ("mix", 30), ("render", 30)], "render_preview")
     p.resize({"mix", "render"}, 40)
-    assert p.update("edit", 0) == round(30 * 0.5 + 40 * (7.2 + 46))
+    assert p.update("edit", 0) == round(30 * 0.5 + 40 * (7.2 + 60))
     print("eta ok")

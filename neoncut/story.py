@@ -468,6 +468,34 @@ def _worth(s, by_id):
     return s["score"] - critic.dull_minus(s) + (max(0.0, fun) + MEME_BONUS if sure else fun)
 
 
+ROLE_CZ = {"úvod": "Úvod", "zlom": "Zlom děje", "vrchol": "Vrchol", "konec": "Konec"}
+
+
+def scenar(stories, units, dej_res=None):
+    """The creative brain's script for NEON CUT (the contract of 4.0): what the video is about, the scenes in order
+    with their role and why, and what was thrown out and why. Built from the selection; shown to the user."""
+    from . import critic
+    by_take = (dej_res or {})
+    o_cem = next((r.get("pribeh") for r in by_take.values() if r.get("pribeh")), {}) or {}
+    priv = critic.private_ids(stories)
+    sc, out = [], []
+    for s in sorted(stories, key=lambda s: (s["take"], s["s"])):
+        us = [u for u in units if u.get("story") == s["id"]]
+        text = (s.get("text") or s.get("title") or "")[:160]
+        if s["selected"]:
+            role = (s.get("dej") or {}).get("role") or ("spojka" if s.get("brain") == "spojuje scénu" else "moment")
+            sc.append({"id": s["id"], "s": s["s"], "e": s["e"], "role": role, "proc": s.get("brain") or "", "text": text})
+            continue
+        why = ("tvůj hlasový příkaz („vystřihni“, „mimo záznam“…)" if us and all(u.get("cmd_cut") for u in us)
+               else "soukromá řeč mimo hru" if s["id"] in priv
+               else "nuda pro diváka, který hru nezná" if (s.get("critic") or {}).get("dull", -9) > -1.0 and s["score"] >= 0.6
+               else None)
+        if why:
+            out.append({"id": s["id"], "s": s["s"], "e": s["e"], "proc": why, "text": text})
+    return {"o_cem": o_cem, "sceny": sc, "vyhozeno": out,
+            "minut": round(sum(x["e"] - x["s"] for x in sc) * 0.78 / 60, 1)}
+
+
 SCENE_GAP, BRIDGE_MAX = 45.0, 40.0   # two chosen stories ≤ 45 s apart in the recording: the ≤ 40 s between them stays
 
 
@@ -525,4 +553,8 @@ if __name__ == "__main__":       # self-check
     st = [S("a", 0, 20), S("b", 25, 40), S("c", 50, 60), S("d", 300, 320), S("e", 330, 400), S("f", 410, 430)]
     assert _bridges(st, {"a", "c", "d", "f"}, set()) == {"b"}      # e (70 s) is too long to be a bridge
     assert _bridges(st, {"a", "c"}, {"b"}) == set()                 # a cut never comes back as a bridge
+    for x in st:
+        x.update(selected=x["id"] in ("a", "d"), score=0.7, text=x["id"], dej={"role": "úvod", "co": "hra"} if x["id"] == "a" else None)
+    sc = scenar(st, [{"id": "b", "story": "b", "cmd_cut": True}], {"t": {"pribeh": {"hra": "X"}}})
+    assert [x["role"] for x in sc["sceny"]] == ["úvod", "moment"] and sc["vyhozeno"][0]["id"] == "b" and sc["o_cem"]["hra"] == "X", sc
     print("story ok")
