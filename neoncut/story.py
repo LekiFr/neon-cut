@@ -486,6 +486,53 @@ def _worth(s, by_id):
 ROLE_CZ = {"úvod": "Úvod", "zlom": "Zlom děje", "vrchol": "Vrchol", "konec": "Konec"}
 
 
+def _brief(s, us, role):
+    """The creative brain's brief for NEON CUT on one scene: what it is for and what to do with it."""
+    from creative.gags import TYPES
+    want = {"úvod": "představit hru a situaci, nic nezkracovat na úkor srozumitelnosti",
+            "zlom": "ukázat posun děje: " + ((s.get("dej") or {}).get("co") or ""), "vrchol": "vyvrcholení: plné napětí, nic nespěchat",
+            "konec": "dovést děj ke konci a rozloučení", "spojka": "jen propojit scény, krátce",
+            "moment": "pointa: rychle k ní, pak nechat dojít reakci"}.get(role, "")
+    out = [want]
+    p = next((u for u in us if u["id"] == s.get("punch")), None)
+    if p:
+        out.append(f"pointa na „{p['text'][:60]}“")
+    for u in us:
+        if u.get("gag"):
+            out.append(f"vtip ({TYPES[u['gag']]}) na „{u['text'][:50]}“")
+        if u.get("meme"):
+            out.append(f"meme {u['meme']} na „{u['text'][:40]}“")
+    return " · ".join(x for x in out if x)
+
+
+def answer(scenar_, tl, talk_items, fps=30):
+    """NEON CUT's answer to each scene's brief, after the cut: how long it is in the video, what it did, what did not
+    work and why (from the talk of the two brains). Written into scenar["sceny"][i]["odpoved"]."""
+    clips = tl.get("clips", [])
+    span = {}
+    for c in clips:
+        a, b = c["start"] / fps, (c["start"] + c["frames"]) / fps
+        x = span.setdefault(c["story"], {"a": a, "b": b, "clips": 0, "zoom": 0})
+        x["a"], x["b"], x["clips"] = min(x["a"], a), max(x["b"], b), x["clips"] + 1
+        x["zoom"] += len(c.get("motion", {}).get("punch", [])) + len(c.get("motion", {}).get("focus", []))
+    where = lambda t: next((c["story"] for c in clips if c["start"] / fps <= t < (c["start"] + c["frames"]) / fps), None)
+    did, bad = {}, {}
+    for it in talk_items:
+        sid = where(it.get("t", -1))
+        if not sid or it["op"] == "proč":
+            continue
+        name = (it.get("final") or {}).get("asset") or ""
+        if it["status"] == "done":
+            did.setdefault(sid, []).append(f"{it['op']} {name}".strip())
+        elif it["status"] in ("dropped", "unresolved"):
+            bad.setdefault(sid, []).append(f"{it['op']} {name}: {it['talk'][-1][1] if it.get('talk') else ''}".strip())
+    for sc in scenar_.get("sceny", []):
+        x = span.get(sc["id"])
+        sc["odpoved"] = {"ve_videu": round(x["a"], 1), "delka": round(x["b"] - x["a"], 1), "zaberu": x["clips"], "zoomu": x["zoom"],
+                         "udelal": did.get(sc["id"], []), "neslo": bad.get(sc["id"], [])} if x else {"chybi": "ve střihu není"}
+    return scenar_
+
+
 def scenar(stories, units, dej_res=None):
     """The creative brain's script for NEON CUT (the contract of 4.0): what the video is about, the scenes in order
     with their role and why, and what was thrown out and why. Built from the selection; shown to the user."""
@@ -499,7 +546,8 @@ def scenar(stories, units, dej_res=None):
         text = (s.get("text") or s.get("title") or "")[:160]
         if s["selected"]:
             role = (s.get("dej") or {}).get("role") or ("spojka" if s.get("brain") == "spojuje scénu" else "moment")
-            sc.append({"id": s["id"], "s": s["s"], "e": s["e"], "role": role, "proc": s.get("brain") or "", "text": text})
+            sc.append({"id": s["id"], "s": s["s"], "e": s["e"], "role": role, "proc": s.get("brain") or "", "text": text,
+                       "zadani": _brief(s, us, role)})
             continue
         if us and all(u.get("cmd_cut") for u in us):
             continue                                   # listed with the cut pieces below

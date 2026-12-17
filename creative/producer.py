@@ -14,6 +14,7 @@ import re
 
 import numpy as np
 
+from . import gags
 from .memes import plan_memes
 from .protocol import OP_CZ, Talk, mmss
 from .rules import match, parse, plain
@@ -586,6 +587,8 @@ class Producer:
 
     def _fx_draw(self, kind, snd):
         """What an effect meme looks like, relative to its start: the editor only draws it."""
+        if kind in gags.V and kind not in ("wasted", "passed"):
+            return gags.draw(kind, snd)
         if kind == "wasted":            # GTA: the world goes grey, red WASTED
             out = {"looks": [{"type": "gray", "a": 0, "b": 2.4}], "text": [{"a": 0.35, "b": 2.4, "text": "WASTED", "style": "wasted"}]}
         elif kind == "passed":
@@ -596,6 +599,34 @@ class Producer:
         if snd:
             out["sfx"] = {"kind": "fxmeme", "gain": -7, "why": kind, "prio": 5, "path": snd["path"], "name": snd["name"], "dur": 4}
         return out
+
+    # ------------------------------------------------------------------ 4b. the editor's jokes (gags.py)
+    def gags(self):
+        """On the komik's moments (a death, a fail, an awkward silence…) the gag an editor would make: variants take
+        turns, GAP s apart, the editor says if it fits (a meme there, speech in the way). Not in a calm style."""
+        d, FPS = self.d, self.fps
+        if self.st.get("punch_per_min", 1) < 1:          # horror / calm: no jokes over the atmosphere
+            return
+        have = gags.available(self._sfx_file)
+        cands = sorted(((d.t_out(c, g["t"]), g, c) for c in d.clips for g in c.get("gags", [])
+                        if c["kind"] not in ("hook", "card") and c["src_in"] <= g["t"] - 0.1 < c["src_out"]), key=lambda x: x[0])
+        used, last, n = {}, -1e9, 0
+        for t, g, c in cands:
+            if t - last < gags.GAP:
+                continue
+            k = gags.pick(g["typ"], t, have, used)
+            if not k:
+                continue
+            dur = gags.V[k][5]
+            dec = self._place(c, t, [("fxmeme", k, dur, min(dur, 1.0))], have, f"{gags.TYPES[g['typ']]}: {g['proc']}", 4)
+            if dec:
+                used[k], last, n = dec["fit"]["t0"], dec["fit"]["t0"], n + 1
+                for e in d.sfx[::-1]:                    # its sound says why it is there (Proč?)
+                    if e["kind"] == "fxmeme" and abs(e["t"] - dec["fit"]["t0"]) < 0.01:
+                        e["why"] = f"gag {k} – {g['typ']}: {g['proc']}"
+                        break
+                d.log(f"Gag ({g['typ']}): {k} – {g['proc']}")
+        d.log(f"Gagy: {n} z {len(cands)} vtipných chvil (smrt, fail, trapnost…)")
 
     # ------------------------------------------------------------------ 5. sound design
     def sound_design(self):

@@ -121,6 +121,8 @@ class Editor:
                         c.setdefault("events", []).append({"t": u["e"] + 0.1, "event": evs[0] if evs else None, "meme": key,
                                                            "alt": u.get("meme_alt") if key else None,
                                                            "strength": u.get("meme_strength", 5.0), "fit": u.get("meme_score", 0.5)})
+                    if u.get("gag"):                         # the komik's moment for an editor's joke (komik.py)
+                        c.setdefault("gags", []).append({"t": u["e"] + 0.1, "typ": u["gag"], "proc": u.get("gag_proc", "")})
                     if u.get("mention"):
                         w0 = next((w for w in u["words"] if norm(u["mention"].split()[0])[:5] in norm(w["w"])), u["words"][0])
                         c.setdefault("marks", []).append({"type": "person", "t": w0["s"], "term": u["mention"]})
@@ -166,11 +168,11 @@ class Editor:
                         words=[w for w in c["words"] if w["s"] >= t], punch=[p for p in c["punch"] if p["t"] >= t],
                         fx=[f for f in c["fx"] if f["t"] >= t], marks=[m for m in c.get("marks", []) if m["t"] >= t],
                         lines=[x for x in c.get("lines", []) if x["t"] >= t],
-                        events=[e for e in c.get("events", []) if e["t"] >= t])
+                        events=[e for e in c.get("events", []) if e["t"] >= t], gags=[g for g in c.get("gags", []) if g["t"] >= t])
             c.update(src_out=t, words=[w for w in c["words"] if w["s"] < t], punch=[p for p in c["punch"] if p["t"] < t],
                      fx=[f for f in c["fx"] if f["t"] < t], marks=[m for m in c.get("marks", []) if m["t"] < t],
                      lines=[x for x in c.get("lines", []) if x["t"] < t],
-                     events=[e for e in c.get("events", []) if e["t"] < t])
+                     events=[e for e in c.get("events", []) if e["t"] < t], gags=[g for g in c.get("gags", []) if g["t"] < t])
             c["frames"] = max(2, int(round((t - c["src_in"]) * FPS)))
             rest["frames"] = max(2, int(round((rest["src_out"] - t) * FPS)))
             self.clips.insert(self.clips.index(c) + 1, rest)
@@ -393,6 +395,7 @@ class Editor:
         self.pr.captions()
         self.p.progress("edit", 0.6, "Memy a obrázky")
         self.pr.pictures()
+        self.pr.gags()                                   # the editor's jokes: deaths, fails, awkward silences…
         self.p.progress("edit", 0.8, "Zvuk a hudba")
         self.pr.sound_design()
         self.pr.music_plan()

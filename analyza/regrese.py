@@ -89,6 +89,9 @@ def main():
         ("4.0 scénář: vyhozeno se správným důvodem (maturák = soukromé, „do videa dát nemůžu“ = tvůj příkaz)",
          any(x["proc"] == "soukromá řeč mimo hru" for x in st.get("scenar", {}).get("vyhozeno", []))
          and any(x["proc"].startswith("tvůj hlasový příkaz") for x in st.get("scenar", {}).get("vyhozeno", []))),
+        ("4.0 mozky: každá scéna má zadání od creative brainu a odpověď NEON CUTu (délka, záběry)",
+         bool(st.get("scenar", {}).get("sceny")) and all(x.get("zadani") and (x.get("odpoved") or {}).keys() & {"delka", "chybi"}
+                                                          for x in st["scenar"]["sceny"])),
         ("4.0 scénář: každá vybraná scéna má roli a důvod",
          bool(st.get("scenar", {}).get("sceny")) and all(x["role"] and x["proc"] for x in st["scenar"]["sceny"])),
         ("žádný otřes do běžné řeči bez pointy",

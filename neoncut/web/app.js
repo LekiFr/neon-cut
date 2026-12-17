@@ -300,7 +300,12 @@ function renderScenar() {
   const RC = {"úvod": "úvod", zlom: "zlom", vrchol: "vrchol", konec: "konec", moment: "moment", spojka: "spojka"};
   $("#scenes").innerHTML = (sc.sceny || []).map(x => `<div class="sc" onclick="document.getElementById('st_${x.id}')?.scrollIntoView({behavior:'smooth',block:'center'})">
       <span class="tm">${fmt(x.s)}</span><span class="role ${RC[x.role] || "moment"}">${esc(x.role)}</span>
-      <div>${esc(x.text)}<div class="why">${esc(x.proc || "")}</div></div></div>`).join("") || '<span class="muted">Zatím nic.</span>';
+      <div>${esc(x.text)}<div class="why">${esc(x.proc || "")}</div>
+        ${x.zadani ? `<div class="brief">🧠 <b>Zadání:</b> ${esc(x.zadani)}</div>` : ""}
+        ${x.odpoved ? `<div class="answer">✂ <b>NEON CUT:</b> ${x.odpoved.chybi ? esc(x.odpoved.chybi) :
+          `${fmt(x.odpoved.ve_videu)} ve videu · ${x.odpoved.delka} s · ${x.odpoved.zaberu} záběrů · ${x.odpoved.zoomu} zoomů`
+          + (x.odpoved.udelal.length ? " · " + esc(x.odpoved.udelal.join(", ")) : "")
+          + (x.odpoved.neslo.length ? `<div class="no">nešlo: ${esc(x.odpoved.neslo.join(" · "))}</div>` : "")}</div>` : ""}</div></div>`).join("") || '<span class="muted">Zatím nic.</span>';
   $("#scCount").textContent = `${(sc.sceny || []).length} scén · ~${sc.minut || 0} min hrubě`;
   $("#thrown").innerHTML = (sc.vyhozeno || []).map(x => `<div class="thr"><span class="tm">${fmt(x.s)}</span> <b>${esc(x.proc)}</b><div class="muted">${esc(x.text)}</div></div>`).join("") || '<span class="muted small">Nic.</span>';
   $("#thCount").textContent = (sc.vyhozeno || []).length ? `(${sc.vyhozeno.length})` : "";

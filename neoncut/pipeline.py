@@ -4,7 +4,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import reference, layout, learn, ai, asr, assets, critic, dej, download, kontrola, media, screen, shorts, sound, story, thumbnail
+from . import reference, layout, learn, ai, asr, assets, critic, dej, download, komik, kontrola, media, screen, shorts, sound, story, thumbnail
 from .config import FPS, STYLES, VIDEO_EXT
 from .mix import mix
 from .render import render
@@ -153,6 +153,8 @@ def analyze(p):
         dej.analyze(p, stories, units, takes, p.log)
         p.progress("kritik", 0, "Co do videa nepatří")   # 3. then it throws out what does not fit
         critic.review(stories, p.log)
+        p.progress("kritik", 0.6, "Komik: kde se hodí vtip")   # and marks where an editor would joke (komik.py)
+        komik.review(stories, units, p.log)
     if use_ai and o["web_media"]:
         story.memes(stories, units, takes, snd, p, p.dir / "frames", lib)
     st_ = style_for(p, o)
@@ -218,6 +220,8 @@ def edit(p, preview=False, manual=False):
     tl = ed.run(hook)
     p.eta.resize({"edit", "mix", "render"}, tl["frames"] / FPS / 60)
     talk = ed.pr.talk.summary()                    # how the producer and the editor agreed (whole record for diagnosis)
+    if st.get("scenar"):                           # NEON CUT answers the creative brain's brief, scene by scene
+        st["scenar"] = story.answer(st["scenar"], tl, ed.pr.talk.items)
     (p.dir / "dialog.json").write_text(json.dumps({"summary": talk, "items": ed.pr.talk.items}, ensure_ascii=False),
                                        encoding="utf-8")
     p.log(f"Producent a střihač: {talk['proposals']} rozhodnutí, {talk['revised']} upraveno, {talk['dropped']} vypuštěno, "

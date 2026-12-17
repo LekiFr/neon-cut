@@ -159,3 +159,6 @@ pre{white-space:pre-wrap;background:#05050a;border:1px solid var(--line);border-
 .thr{padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}
 .thr b{color:var(--bad);font-weight:600}
 @media(max-width:900px){.cols.scen,.about .facts{grid-template-columns:1fr}}
+.sc .brief{color:#cbb8ff;font-size:11px;margin-top:4px}
+.sc .answer{color:#9fe8ff;font-size:11px;margin-top:2px}
+.sc .answer .no{color:var(--warn)}

@@ -13,7 +13,10 @@ HERE = Path(__file__).resolve().parent                       # the analysis scri
 SP = HERE.parent / "data" / "analyza"                         # videos, results, log
 ROOT = r"C:\Users\Honza\Desktop\neon cut"
 FULL = SP / "full"
-CH = ["WedryLP", "Alkanhraje", "SmusaGames", "m1th"]   # 17PortyLP, RiZiPlaysTV (Riderkoo) dropped (user, 15. 12.)
+CH = ["WedryLP", "Alkanhraje", "SmusaGames", "m1th", "SMii7Y"]   # SMii7Y: faceless style (user, 17. 12.)
+import os
+CH = os.environ.get("CH", "").split(",") if os.environ.get("CH") else CH   # CH=SMii7Y: only that channel
+HEIGHT = int(os.environ.get("HEIGHT", 360))    # HEIGHT=720: HD, the AI sees memes, texts and effects in detail (17. 12.)
 LOG = SP / "batch.log"
 EXTRA = {"WedryLP": [("rFW7xMhwCmk", 33), ("6WWUqTfe8HU", 43)]}   # 7 Days to Die #18, #16: the same game as the order
 
@@ -46,7 +49,7 @@ def download():
         for attempt in range(3):
             log(f"stahuji {ch} {vid} ({sec / 60:.0f} min), pokus {attempt + 1}")
             r = subprocess.run([sys.executable, "-I", "-m", "yt_dlp", "--no-warnings", "-q", "--ffmpeg-location", ROOT + r"\data\bin",
-                                "-f", "bv*[height<=360][ext=mp4]+ba[ext=m4a]/b[height<=360]/worst", "-o", str(dst.with_suffix(".%(ext)s")),
+                                "-f", f"bv*[height<={HEIGHT}][ext=mp4]+ba[ext=m4a]/b[height<={HEIGHT}]/worst", "-o", str(dst.with_suffix(".%(ext)s")),
                                 "--merge-output-format", "mp4", f"https://www.youtube.com/watch?v={vid}"], capture_output=True)
             if dst.exists():
                 log(f"staženo {ch} {vid} ({dst.stat().st_size / 1e6:.0f} MB)")
