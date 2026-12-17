@@ -186,5 +186,51 @@
     0.24
    ]
   }
+ },
+ "SMii7Y – faceless": {
+  "popis": "Faceless styl SMii7Y (anglicky, CZ/SK funguje stejně): bez kamery, jump cuty na řeč a gameplay, skoro žádné ticho, žádné vložené memy – humor dělá střih, zvukové gagy a karty, hudba hlavně pod vložkami. Délku nech na 0 (automaticky).",
+  "style": "dynamic",
+  "refs": [
+   "",
+   "",
+   ""
+  ],
+  "options": {
+   "captions_mode": "off",
+   "web_media": true,
+   "layout": "full",
+   "cam_border": false,
+   "effects": false,
+   "cold_open": true,
+   "music": true,
+   "target_minutes": 0
+  },
+  "knobs": {
+   "punch_per_min": 2.0,
+   "sfx_per_min": 3.0,
+   "max_shot": 6.0,
+   "pause": 0.2,
+   "meme_gap": 180,
+   "card_gap": 90
+  },
+  "mereni": {
+   "zdroj": "6 videí SMii7Y (2 h 48 min, HD, 17. 12.)",
+   "strihu_za_min": [
+    4.2,
+    12.4,
+    21.0
+   ],
+   "zaber_median_s": 2.8,
+   "vlozky_za_min": 0.42,
+   "karty_za_min": [
+    0.2,
+    0.85
+   ],
+   "memy_obrazky": 0,
+   "ticho": 0.0,
+   "hudba_podil": 0.22,
+   "hudba_u_vlozek": 0.72,
+   "kamera": null
+  }
  }
 }

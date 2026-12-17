@@ -37,6 +37,9 @@ V = {
 }
 GAP = 20.0               # at least this many seconds of video between two gags
 SAME_GAP = 150.0         # the same variant at most once per 2.5 min
+# the komik marks 120 of 139 SMii7Y scenes, mostly weak "absurd" / "dumb line" ("Moon.", "We are penguins."), while
+# deaths, betrayals and fails were right: the soft kinds only where the critic found the scene really funny
+SOFT, SOFT_GAP, SOFT_FUN = {"absurdita", "hloupost", "trapnost"}, 45.0, 1.0
 
 
 def available(find_sfx):

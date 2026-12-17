@@ -610,9 +610,11 @@ class Producer:
         have = gags.available(self._sfx_file)
         cands = sorted(((d.t_out(c, g["t"]), g, c) for c in d.clips for g in c.get("gags", [])
                         if c["kind"] not in ("hook", "card") and c["src_in"] <= g["t"] - 0.1 < c["src_out"]), key=lambda x: x[0])
+        fun = {x["id"]: (x.get("critic") or {}).get("fun", 0) for x in d.stories}
         used, last, n = {}, -1e9, 0
         for t, g, c in cands:
-            if t - last < gags.GAP:
+            soft = g["typ"] in gags.SOFT                 # absurd / dumb line / awkward: only in a truly funny scene
+            if t - last < (gags.SOFT_GAP if soft else gags.GAP) or (soft and fun.get(c["story"], 0) < gags.SOFT_FUN):
                 continue
             k = gags.pick(g["typ"], t, have, used)
             if not k:
