@@ -44,8 +44,9 @@ def diary(p, take, units, log=print):
             f = media.thumbnail(take["path"], (a + b) / 2, str(d / f"k_{i:03d}.jpg"), 512)
             see = ai.describe(f) if f else ""
         j = ai.json_ask(f"Kus záznamu {mmss(a)}–{mmss(b)}.\nObraz uprostřed: {see or '?'}\nPřepis řeči: {text or '(ticho)'}",
-                        "Napiš česky jednou až dvěma větami, co se v tomto kusu záznamu děje: kde hráči jsou, co dělají, "
-                        "co se stalo. Jen děj, žádné hodnocení.", S_DIARY, max_tokens=140)
+                        "Napiš česky jednou až dvěma větami, co KONKRÉTNĚ se v tomto kusu stalo: kdo (jména nebo přezdívky "
+                        "z řeči), jaký předmět, jaká událost (smrt, útěk, nalezený klíč, nový úkol, souboj…). "
+                        "Nezačínej „Hráči se nacházejí“, nepopisuj prostředí, jen děj.", S_DIARY, max_tokens=140)
         out.append({"kus": i, "a": a, "b": b, "co": (j.get("co") or "").strip(), "obraz": see})
         p.progress("dej", (i + 1) / n * 0.9, f"Creative brain prochází záznam: {mmss(b)} z {mmss(take['duration'])}")
         if i % 5 == 0:
@@ -55,11 +56,13 @@ def diary(p, take, units, log=print):
 
 def story(dia):
     ctx = "Deník celého záznamu po kouscích:\n" + "\n".join(f"[{x['kus']}] {mmss(x['a'])}: {x['co']}" for x in dia)
-    return ai.json_ask(ctx, "Popiš děj celého záznamu. hra = jaká hra; hraci = kdo hraje; cil = o co ve hře jde; "
+    return ai.json_ask(ctx, "Popiš děj celého záznamu. hra = jaká hra; hraci = jména nebo přezdívky hráčů, kteří v deníku "
+                            "vystupují (ne slovo „hráči“); cil = o co ve hře konkrétně jde; "
                             "video = jednou větou pro diváka, o čem bude video z tohoto záznamu. "
                             "uvod = čísla kousků, kde se divák dozví, o jakou hru jde a jaká je situace (1–2). "
                             "zlomy = 4–8 hlavních posunů děje v pořadí (nové místo, splněný úkol, důležitý předmět, útěk, "
-                            "smrt, výhra) s číslem kousku a krátce co. vrchol = kousek s vyvrcholením. konec = kousek, kde děj končí.",
+                            "smrt, výhra) s číslem kousku a krátce co. vrchol = kousek s největším napětím nebo rozhodující "
+                            "chvílí celého záznamu. konec = kousek, kde děj končí.",
                        S_STORY, max_tokens=700)
 
 
