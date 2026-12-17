@@ -60,7 +60,7 @@ def start(log=print, kind="main"):
     _kill_orphan()
     _kind = kind
     _proc = subprocess.Popen(
-        [str(LLAMA), "-m", str(model(kind)), "--port", str(PORT), "--host", "127.0.0.1", "-c", "4096",
+        [str(LLAMA), "-m", str(model(kind)), "--port", str(PORT), "--host", "127.0.0.1", "-c", "8192",
          "-t", str(os.cpu_count() or 4), "-np", "1", "--no-webui", "--reasoning-budget", "0"]
         + (["--mmproj", str(mmproj())] if mmproj() else []),
         cwd=str(LLAMA.parent), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)

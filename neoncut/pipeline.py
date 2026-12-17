@@ -4,7 +4,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import reference, layout, learn, ai, asr, assets, critic, download, kontrola, media, screen, shorts, sound, story, thumbnail
+from . import reference, layout, learn, ai, asr, assets, critic, dej, download, kontrola, media, screen, shorts, sound, story, thumbnail
 from .config import FPS, STYLES, VIDEO_EXT
 from .mix import mix
 from .render import render
@@ -153,6 +153,8 @@ def analyze(p):
     if use_ai and ai.start(p.log, kind="smart"):       # the critic: private talk, promises and their payoff, the plan
         p.progress("ai", 0.9, "Kritik příběhů")
         critic.review(stories, p.log)
+        p.progress("ai", 0.95, "Děj celého záznamu")      # the producer watches it all first, then chooses (dej.py)
+        dej.analyze(p, stories, units, takes, p.log)
     st_ = style_for(p, o)
     ai.stop()
     total = sum(s["e"] - s["s"] for s in stories)
@@ -240,7 +242,7 @@ def _render(p, tl, preview):
     res = "2560×1440" if int(o.get("res", 1080)) == 1440 else "1920×1080"
     how = f"x264 CBR {str(o['bitrate'])[:-3]} kbit/s" if not preview and str(o.get("bitrate")).endswith("cbr") \
         else "Intel Quick Sync" if enc == "qsv" else "x264"      # CBR is always x264 (media.video_args)
-    p.log(f"Render {'náhledu 960×540' if preview else res + ' 30 fps'} přes {how}…")
+    p.log(f"Render {'náhledu 1280×720 (HD)' if preview else res + ' 30 fps'} přes {how}…")
     out = p.dir / ("preview.mp4" if preview else "neon_cut.mp4")
     render(tl, st["takes"], o, st["assets"], work, work / "mix.f32", out, p, preview)
     (work / "mix.f32").unlink(missing_ok=True)

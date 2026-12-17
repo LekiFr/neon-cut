@@ -209,10 +209,10 @@ def render(tl, takes, opts, lib, work, mix_path, out, project, preview=False):
     work = Path(work)
     work.mkdir(parents=True, exist_ok=True)
     takes = {t["id"]: t for t in takes}
-    k = 0.5 if preview else int(opts.get("res", 1080)) / H
+    k = 720 / H if preview else int(opts.get("res", 1080)) / H     # preview in HD (the user, 17. 12.), final Full HD
     w, h = int(W * k), int(H * k)
     import shutil
-    need = tl["frames"] / FPS / 60 * (0.04 if preview else 0.2 * k * k) * 2.2 + 0.5     # GB: chunks + final + audio
+    need = tl["frames"] / FPS / 60 * (0.08 if preview else 0.2 * k * k) * 2.2 + 0.5     # GB: chunks + final + audio
     free = shutil.disk_usage(work).free / 1e9
     if free < need:
         raise RuntimeError(f"Málo místa na disku: render potřebuje ~{need:.0f} GB, volných je {free:.0f} GB. "

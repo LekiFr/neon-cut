@@ -133,8 +133,8 @@ def video_args(enc, final=True, bitrate="auto"):
         return ["-c:v", "libx264", "-preset", "medium"] + rate + ["-profile:v", "high", "-bf", "2", "-g", "60",
                                                                  "-pix_fmt", "yuv420p"] + tags
     if enc == "qsv":
-        q = 17 if final else 28                        # 20 visibly smeared grass / foliage
+        q = 17 if final else 23                        # 20 visibly smeared grass / foliage; HD preview: 23 (17. 12.)
         return ["-c:v", "h264_qsv", "-preset", "slower" if final else "veryfast", "-global_quality", str(q),
                 "-profile:v", "high", "-bf", "2", "-g", "60", "-pix_fmt", "nv12"] + tags
-    return ["-c:v", "libx264", "-preset", "medium" if final else "ultrafast", "-crf", "17" if final else "28",
+    return ["-c:v", "libx264", "-preset", "medium" if final else "veryfast", "-crf", "17" if final else "23",
             "-profile:v", "high", "-bf", "2", "-g", "60", "-pix_fmt", "yuv420p"] + tags
