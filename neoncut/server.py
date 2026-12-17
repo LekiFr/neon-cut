@@ -287,12 +287,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, "path": pipeline.export(p, folder)})
             elif act == "feedback":                        # the user's verdict on the last render
                 text = str(b.get("text") or "").strip()[:4000]
-                if b.get("verdict") not in ("ok", "learn") or not (text or b["verdict"] == "ok"):
-                    return self._send(400, {"error": "Vyber OK / Ještě učit a napiš, co bylo špatně."})
+                if b.get("verdict") == "learn":                # older app: "✗ Ještě učit" = trash
+                    b["verdict"] = "trash"
+                if b.get("verdict") not in ("bezva", "ok", "trash"):
+                    return self._send(400, {"error": "Vyber Bezva / OK / Trash."})
                 o = p.options()
                 e = {"at": time.time(), "verdict": b["verdict"], "text": text, "video": b.get("video") or "output",
                      "rendered": p.state.get("rendered"), "style": o.get("style")}
-                if e["verdict"] == "learn":                # notes → what the next cut does differently
+                if text:                                   # notes (any verdict) → what the next cut does differently
                     e["learned"] = learn.learn_feedback(text, p.state.get("timeline"))
                 p.state.setdefault("feedback", []).append(e)
                 p.save()

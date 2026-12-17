@@ -96,10 +96,11 @@
         <canvas id="tl" height="150"></canvas>
         <div class="legend" id="legend"></div>
         <div class="panel"><h3>Zpětná vazba k renderu</h3>
-          <p class="muted small">Napiš, kde jaká byla chyba (čas videa + co), a jestli je to OK, nebo se program musí ještě učit.</p>
+          <p class="muted small">Pusť si video a ohodnoť ho. Když něco nesedí, napiš čas videa + co (program se z toho učí).</p>
           <textarea id="fbText" rows="5" placeholder="např. 10:50 náhodný zvuk, nesedí k ničemu&#10;30:50 mem moc pozdě&#10;tempo v 1. půlce pomalé"></textarea>
-          <div class="row"><button class="btn" onclick="sendFeedback('ok')">✓ Je to OK</button>
-            <button class="btn primary" onclick="sendFeedback('learn')">✗ Ještě učit</button></div>
+          <div class="row"><button class="btn primary" onclick="sendFeedback('bezva')">★ Bezva</button>
+            <button class="btn" onclick="sendFeedback('ok')">✓ OK</button>
+            <button class="btn" onclick="sendFeedback('trash')">✗ Trash – předělat</button></div>
           <div id="fbList"></div></div>
         <div class="panel"><h3>Schválení před finálem</h3>
           <p class="muted small">Memy, obrázky, efekty a vtipné zvuky, které producent dal do videa. ✗ je hned vyhodí ze střihu (a program se z toho učí). Klik na čas = skok ve videu. Pak „Finál ze schváleného“ vyrenderuje přesně tenhle střih.</p>

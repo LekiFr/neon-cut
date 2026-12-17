@@ -355,7 +355,8 @@ function renderReview() {
   $("#shorts").innerHTML = (P.shorts || []).map((c, i) => `<div class="short"><video src="/files/${PID}/${c.file}?v=${rv}" controls preload="metadata"></video>
     <b>${esc(c.title || "Klip " + (i + 1))}</b><span class="muted small">${Math.round(c.dur)} s · ze záznamu ${fmt(c.a)}</span>
     <button class="btn ghost small" onclick='navigator.clipboard.writeText(${JSON.stringify(c.caption)});toast("Popisek zkopírován")'>Kopírovat popisek</button></div>`).join("");
-  $("#fbList").innerHTML = (P.feedback || []).slice().reverse().map(f => `<div class="fb"><b class="${f.verdict === "ok" ? "ok" : "bad"}">${f.verdict === "ok" ? "✓ OK" : "✗ učit"}</b>
+  const VERD = {bezva: ["ok", "★ Bezva"], ok: ["ok", "✓ OK"], trash: ["bad", "✗ Trash"], learn: ["bad", "✗ Trash"]};
+  $("#fbList").innerHTML = (P.feedback || []).slice().reverse().map(f => `<div class="fb"><b class="${(VERD[f.verdict] || VERD.ok)[0]}">${(VERD[f.verdict] || VERD.ok)[1]}</b>
     <span class="muted small">${new Date(f.at * 1000).toLocaleString("cs")} · ${f.video === "preview" ? "náhled" : "finál"}</span>${f.text ? `<div>${esc(f.text).replace(/\n/g, "<br>")}</div>` : ""}${f.learned ? `<div class="muted small">Naučeno: ${f.learned.length ? esc(f.learned.join(" · ")) : "nic – napiš čas (10:50) a co: mem / zvuk / hudba / tempo"}</div>` : ""}</div>`).join("");
   drawTimeline();
   renderTalk();
@@ -405,7 +406,7 @@ async function finalApproved() {
 }
 async function sendFeedback(verdict) {
   const text = $("#fbText").value.trim();
-  if (verdict === "learn" && !text) return toast("Napiš, co bylo špatně");
+  if (verdict === "trash" && !text && !confirm("Trash bez poznámky? Program se pak nemá z čeho učit – napiš čas + co bylo špatně.")) return;
   try { P = await api(`/api/p/${PID}/feedback`, {verdict, text, video: videoWhich}); } catch (e) { return; }
   $("#fbText").value = ""; renderReview(); const l = (P.feedback.at(-1) || {}).learned; toast(l && l.length ? "Naučeno: " + l.join(" · ") : "Uloženo");
 }
