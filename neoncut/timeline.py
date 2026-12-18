@@ -38,7 +38,7 @@ class Editor:
         self.clips, self.text, self.overlays, self.sfx, self.music, self.chapters, self.credits = [], [], [], [], [], [], []
         self.looks = []                                 # whole-frame looks over time (WASTED = black & white)
         self.music_mix = {"drops": []}                  # music levels and drops, as the producer sets them
-        L = learn.load()                                # what the user taught (Střižna edits, written feedback)
+        L = learn.active()                              # what the user taught – the APPROVED version only (verze_uceni)
         learned = dict(L, **{k: learn.bad(L, k) for k in ("meme_bad", "sfx_bad", "music_bad")})
         rules = APP_DIR / "PRAVIDLA_STRIHU.txt"          # the user's own rules: emotion → meme / sound / effect
         self.pr = Producer(style, opts, learned, FPS, project.id, rules.read_text(encoding="utf-8") if rules.exists() else "")

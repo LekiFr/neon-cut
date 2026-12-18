@@ -20,6 +20,13 @@ def load():
         return {}
 
 
+def active():
+    """What the CUT uses: the approved version (verze_uceni), never the fresh learning above. load() / record() /
+    learn_feedback() only build the candidate; it reaches the cut after a test and the user's approval."""
+    from . import verze_uceni
+    return verze_uceni.aktivni()["uceni"]
+
+
 def _save(d):
     FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = FILE.with_suffix(".tmp")
@@ -157,7 +164,7 @@ def learn_feedback(text, timeline):
 
 def tuned(style):
     """The style with what the feedback taught (memes stricter / looser, fewer sounds, faster cuts)."""
-    t = load().get("tune")
+    t = active().get("tune")
     if not t:
         return style
     s = dict(style)
@@ -173,9 +180,13 @@ def bad(d, what):
 
 
 if __name__ == "__main__":                       # self-check on a temporary file
+    import os
     import tempfile
+    os.environ["NEONCUT_UCENI"] = "kandidat"     # the self-check tests the learning itself, not the approval
     from pathlib import Path
     FILE = Path(tempfile.mkdtemp()) / "u.json"
+    import neoncut.learn as _same                # run as -m: the package's copy must use the temporary file too
+    _same.FILE = FILE
     m = {"kind": "meme", "title": "Bike Fall", "t0": 10.0, "t1": 11.6}
     record({"op": "del", "track": "overlays"}, m, None)
     assert bad(load(), "meme_bad") == set()
