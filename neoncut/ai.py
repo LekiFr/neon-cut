@@ -63,7 +63,8 @@ def start(log=print, kind="main"):
     _kind = kind
     _proc = subprocess.Popen(
         [str(LLAMA), "-m", str(model(kind)), "--port", str(PORT), "--host", "127.0.0.1", "-c", "8192",
-         "-t", str(os.cpu_count() or 4), "-np", "1", "--no-webui", "--reasoning-budget", "0"]
+         "-t", str(os.cpu_count() or 4), "-np", "1", "--no-webui", "--reasoning-budget", "0",
+         "--swa-full"]   # Gemma 4 = sliding window: without it the KV cache is never reused (measured 18. 12.: 2nd question on the same text 3 s → 0.3 s, +0.5 GB RAM)
         + (["--mmproj", str(mmproj())] if mmproj() else []),
         cwd=str(LLAMA.parent), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
     PIDFILE.write_text(str(_proc.pid))

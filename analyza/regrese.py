@@ -59,6 +59,19 @@ def smii():
     return out
 
 
+def critic_reads_once(stories):
+    """Speed (18. 12.): the critic asks every question about one text in a row, so the AI reads each text once."""
+    from neoncut import critic
+    st = [{k: v for k, v in s.items() if k != "critic"} for s in json.loads(json.dumps(stories))]
+    calls, yes = [], ai.yes
+    ai.yes = lambda ctx, q: calls.append(ctx) or 0.0
+    try:
+        critic.review(st, lambda *a: None)
+    finally:
+        ai.yes = yes
+    return bool(calls) and 1 + sum(a != b for a, b in zip(calls, calls[1:])) == len(set(calls))
+
+
 def main():
     ai.available = lambda: False                                    # everything the AI saw is in the project
     pipeline._render = lambda *a, **k: None
@@ -100,6 +113,12 @@ def main():
         ("žádný otřes do běžné řeči bez pointy",
          not any(c["kind"] in ("talk", "hook") and s["a"] < 10 and not any(abs(q["t"] - s["t"]) <= 1.5 for q in c["motion"]["punch"])
                  for c in tl["clips"] for s in c["motion"].get("shake", []))),
+        ("rychlost: kritik čte text každé scény jen jednou (otázky k ní jdou za sebou)", critic_reads_once(st["stories"])),
+        ("asset pack 18. 12.: zvuky z packu se poznají podle názvu (dřív 490 nezařazených)",
+         all(__import__("neoncut.assets", fromlist=["x"]).sfx_kind(n) == k for n, k in [
+             ("08 Rewinding.wav", "rewind"), ("Wine Glass Shatter.mp3", "impact"), ("05 Reboot Failure.wav", "glitch"),
+             ("01 Evolve_Brassy Swell.wav", "riser"), ("Take the L - Fortnite Sound Effect (HD).mp3", "meme"),
+             ("Cvrček.mp3", "meme"), ("Water drop.mp3", None), ("Whoosh #3.mp3", "whoosh")])),
     ]
     shutil.rmtree(p.dir, ignore_errors=True)
     checks += smii()

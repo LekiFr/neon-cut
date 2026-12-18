@@ -38,25 +38,29 @@ def review(stories, log=print):
     todo = [s for s in stories if "critic" not in s and s["score"] >= MIN_SCORE and s.get("kind") == "talk"]
     if todo:
         log(f"Kritik: posuzuji {len(todo)} příběhů (soukromé řeči, sliby, plán videa)")
-    for s in todo:
-        ctx = f"Úsek hrubého záznamu: {_t(s)}"
-        c = {"private": round(ai.yes(ctx, Q_PRIVATE), 2),
-             "promise": round(ai.yes(f"Úsek hrubého záznamu (konec): {_t(s, 500, end=True)}", Q_PROMISE), 2)}
-        if s["s"] - min(x["s"] for x in stories if x["take"] == s["take"]) <= PLAN_IN:
-            c["plan"] = round(ai.yes(ctx, Q_PLAN), 2)
-        s["critic"] = c
-    dull = [s for s in stories if "critic" in s and "dull" not in s["critic"] and s["score"] >= MIN_SCORE and s.get("kind") == "talk"]
-    for s in dull:                                  # asked of older analyses too (a newer question)
-        s["critic"]["dull"] = round(ai.yes(f"Úsek hrubého záznamu: {_t(s)}", Q_DULL), 2)
     talk = sorted([s for s in stories if s.get("kind") == "talk"], key=lambda s: s["score"])
     med = talk[len(talk) // 2]["score"] if talk else 0
-    for s in stories:                               # the bigger model's own view of the better half (newer questions)
-        c = s.get("critic")
-        if c is None or s.get("kind") != "talk" or s["score"] < med:
+    fresh = {id(s) for s in todo}
+    # Speed: every question with the same story text in a row (private, plan, dull, fun), the other texts after it –
+    # the AI keeps the text read (KV cache) and reads only the new question. Same prompts → same answers and cache.
+    for s in stories:
+        new = id(s) in fresh
+        if not new and "critic" not in s:
             continue
-        if "fun" not in c:
-            c["fun"] = round(ai.yes(f"Úsek hrubého záznamu: {_t(s)}", Q_FUN), 2)
-        if "needs" not in c:
+        c = s.setdefault("critic", {})
+        ctx = f"Úsek hrubého záznamu: {_t(s)}"
+        if new:
+            c["private"] = round(ai.yes(ctx, Q_PRIVATE), 2)
+            if s["s"] - min(x["s"] for x in stories if x["take"] == s["take"]) <= PLAN_IN:
+                c["plan"] = round(ai.yes(ctx, Q_PLAN), 2)
+        if "dull" not in c and s["score"] >= MIN_SCORE and s.get("kind") == "talk":   # older analyses too (newer question)
+            c["dull"] = round(ai.yes(ctx, Q_DULL), 2)
+        better = s.get("kind") == "talk" and s["score"] >= med   # the bigger model's own view of the better half
+        if better and "fun" not in c:
+            c["fun"] = round(ai.yes(ctx, Q_FUN), 2)
+        if new:
+            c["promise"] = round(ai.yes(f"Úsek hrubého záznamu (konec): {_t(s, 500, end=True)}", Q_PROMISE), 2)
+        if better and "needs" not in c:
             prev = max((x for x in stories if x["take"] == s["take"] and x["e"] <= s["s"] and s["s"] - x["e"] <= CTX_IN),
                        key=lambda x: x["e"], default=None)
             c["needs"] = None

@@ -12,19 +12,24 @@ from pathlib import Path
 from .config import AUDIO_EXT, CACHE_DIR, FONT_EXT, IMAGE_EXT, VIDEO_EXT
 
 SFX_KINDS = {                                        # matched on whole words of the file name
-    "whoosh": r"whoosh|swoosh|swish|woosh|swipe|transition|swoosh\w*",
-    "impact": r"impact|hit|boom|punch|slam|thud|cinematic boom|bass drop|explosion",
-    "pop": r"pop|click|ding|bubble|tick|blip|notification",
-    "riser": r"riser|uplift|build ?up|tension",
-    "glitch": r"glitch|bitcrush\w*",
-    "rewind": r"rewind|reverse|tape stop|slow ?mo(tion)?",
+    "whoosh": r"whoosh|swoosh|swish|woosh|swipe|transition|swoosh\w*|swing|portal hop|arrow\w*",
+    "impact": r"impact|hit|boom|punch|slam|thud|cinematic boom|bass drop|explosion|shatter|smash|crash|ricochet|stomp|thump|drop|struck down|pan",
+    "pop": r"pop|click|ding|bubble|tick|blip|notification|squish|boing|plop|shimmer|sparkle",
+    "riser": r"riser|uplift|build ?up|tension|swell|ascending",
+    "glitch": r"glitch|bitcrush\w*|reboot|malfunction|static|access denied|erased data|data transfer|processing|dial ?up|disconnected|intermodulation",
+    "rewind": r"rewind\w*|fast forward|dj scratch|scratch|reverse|tape stop|slow ?mo(tion)?",
     "camera": r"camera|shutter",
 }
 # sounds with a voice / quote / reference: only ever used as a meme punch, never as a generic effect
 VOICE = re.compile(r"oof|bruh|here we go|headshot|gta|vine|meme|airhorn|laugh|scream|fart|sus|among|dragon ball|dbz|"
                    r"ff7|minecraft|roblox|mlg|cena|wow|nani|omg|yeet|emotional damage|windows|xp |error sound|"
                    r"fbi|bonk|anime|movie|tiktok|lego|mario|sonic|nope|what|says|voice|harry potter|distorted|bam bap|i believe|"
-                   r"zombies|epic meal|price is right|golf|pubg|wtf|mom get", re.I)
+                   r"zombies|epic meal|price is right|golf|pubg|wtf|mom get|"
+                   # 18. 12.: quotes and reactions the scan left unsorted (crowd, cartoon voices, streamer lines)
+                   r"derp|\bboi\b|take the l|bully|prank|terry|nelson|spongebob|yoshi|crowd|cheer|kids|shocked|awkward|cvr[cč]ek|"
+                   r"cricket|party horn|fog ?horn|inception|\bnice\b|i got this|not up in here|hi how|bass boosted|metal pipe|"
+                   r"\bfail\b|fahh+|\bhuh\b|\blol\b|noo+|dun dun|drum roll|applause|aww+|hallelujah|heaven|illuminati|jackpot|"
+                   r"cash|kaching|coin|angry|disappointment|bone crack|cuckoo|meow|cartoon|bloop|splat", re.I)
 # never in a video, whatever the event: painfully loud or vulgar
 BANNED = re.compile(r"ear ?rape|distorted|b.?tch|fu?ck", re.I)
 SKIP = re.compile(r"water|droplet|bell|piano|guitar|loop|music|ambience|ambient|rain", re.I)
