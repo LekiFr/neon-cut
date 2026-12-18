@@ -149,6 +149,12 @@ class Handler(BaseHTTPRequestHandler):
             if parts[0] == "web":
                 f = (WEB_DIR / "/".join(parts[1:])).resolve()
                 return self._file(f) if WEB_DIR.resolve() in f.parents else self._send(403, {})
+            if parts[:2] == ["api", "zlata"] or (parts[0] == "zlata" and len(parts) == 3):     # zlatá sada (zlata_web.py)
+                from . import zlata_web
+                code, body = zlata_web.handle("get", parts, urllib.parse.parse_qs(u.query))
+                if code == "file":
+                    return self._file(body) if body and Path(body).exists() else self._send(404, {})
+                return self._send(code, body)
             if parts[:2] == ["api", "projects"]:
                 return self._send(200, Project.list_all())
             if parts[:2] == ["api", "settings"]:
@@ -223,6 +229,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"id": Project.create(b.get("name") or "Nový střih").id})
             if parts[:2] == ["api", "settings"]:
                 return self._send(200, save_settings(b))
+            if parts[:2] == ["api", "zlata"]:
+                from . import zlata_web
+                return self._send(*zlata_web.handle("post", parts, b))
             if parts[:2] != ["api", "p"] or len(parts) < 4:
                 return self._send(404, {})
             p = Project.get(parts[2])

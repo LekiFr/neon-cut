@@ -14,6 +14,7 @@ share context, so splitting inside a block would leak the answer). Test labels a
 and to the rating page (stitky(..., kdo=...)); learning gets only development labels (pro_uceni())."""
 import hashlib
 import json
+import os
 import random
 import re
 import subprocess
@@ -23,7 +24,7 @@ from pathlib import Path
 
 from .config import APP_DIR, PROJECTS_DIR
 
-ROOT = APP_DIR / "analyza" / "zlata_sada"
+ROOT = Path(os.environ.get("NEONCUT_ZLATA_ROOT") or APP_DIR / "analyza" / "zlata_sada")   # env: a test copy, never the real ratings
 SCHEMA = 1
 BLOCK = 600.0                      # s: the split unit
 TEST_SHARE = 0.7
@@ -390,13 +391,13 @@ def detail(m):
     a0 = max(0.0, m["t"] - CLIP_BEFORE)
     return {**m, "nazev": st.get("name", m["projekt"]), "delka_zdroje": tk.get("duration"),
             "klip": f"/zlata/klip/{m['id']}.mp4" if klip_soubor(m).exists() else None, "klip_od": a0,
-            "zdroj": f"/zlata/zdroj/{m['id']}" if tk.get("path") and Path(tk["path"]).exists() else None,
+            "zdroj_url": f"/zlata/zdroj/{m['id']}" if tk.get("path") and Path(tk["path"]).exists() else None,
             "scena": {"s": sc["s"], "e": sc["e"], "nazev": sc.get("title", "")} if sc else None,
             "prepis_pred": prepis(st, m["take"], m["t"] - 180, m["t"] - CLIP_BEFORE),   # wider context: 3 min of talk
             "prepis": prepis(st, m["take"], a0, m["t"] + CLIP_AFTER)}
 
 
-def dalsi(sada=None, hodnotitel="honza"):
+def dalsi(sada=None, hodnotitel="honza", vynech=()):
     """The next moment to rate: first a repeat (10 % of labels older than 7 days, shown blind), then the first unrated."""
     ms = momenty()
     ids = (manifest(sada) or {}).get("momenty") if sada else None
@@ -410,7 +411,7 @@ def dalsi(sada=None, hodnotitel="honza"):
             if i not in rep and int(_h("opak", i)[:4], 16) % 10 == 0:      # a fixed 10 %, not chosen by convenience
                 return ms[i], True
     for i in sorted(ids, key=lambda i: _h("poradi", i)):                     # mixed order, the same every time
-        if i not in done:
+        if i not in done and i not in vynech:
             return ms[i], False
     return None, False
 

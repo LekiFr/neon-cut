@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEON CUT – zlatá sada</title>
+<link rel="stylesheet" href="/web/app.css">
+<style>
+main{max-width:1100px}
+.tabs{display:flex;gap:6px}
+.tab{background:none;border:1px solid var(--line);color:var(--lo);border-radius:9px;padding:7px 12px;cursor:pointer;font:600 13px/1 inherit}
+.tab.on{color:var(--hi);border-color:var(--violet)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px}
+.meta{display:flex;justify-content:space-between;color:var(--lo);font-size:13px;margin-bottom:8px;gap:10px;flex-wrap:wrap}
+video{width:100%;max-height:420px;background:#000;border-radius:10px}
+.bar{position:relative;height:8px;background:var(--bg2);border-radius:4px;margin:8px 0;cursor:pointer}
+.bar i{position:absolute;top:-4px;width:2px;height:16px;background:var(--cyan)}
+.bar b{position:absolute;top:0;height:8px;background:rgba(139,92,255,.5);border-radius:4px}
+.tx{font-size:13px;color:var(--lo);max-height:150px;overflow:auto;margin:6px 0;line-height:1.6}
+.tx .now{color:var(--hi);background:rgba(32,227,255,.12);border-radius:4px;padding:0 3px}
+.tx.before{max-height:110px;border-left:2px solid var(--line);padding-left:10px}
+.keys{font:11px/1.6 Consolas,monospace;color:var(--lo)}
+.st{display:grid;grid-template-columns:30px minmax(0,1fr) 84px;gap:10px;padding:10px 6px;border-top:1px solid var(--line);border-radius:8px}
+.st.focus{background:rgba(139,92,255,.08)}
+.st .n{color:var(--lo);font-weight:700;padding-top:4px}
+.st .lb{color:var(--lo);font-size:12px;margin:0 0 6px}
+.st .lb em{color:var(--cyan);font-style:normal;font-weight:700}
+.ch{display:inline-flex;align-items:center;gap:4px;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;margin:0 6px 6px 0;cursor:pointer;user-select:none;background:var(--bg2);color:var(--hi)}
+.ch kbd{font:10px Consolas,monospace;color:var(--lo)}
+.ch.s1{background:rgba(32,227,255,.15);border-color:var(--cyan)}
+.ch.s2{background:rgba(32,227,255,.32);border-color:var(--cyan)}
+.ch.best{background:rgba(46,229,157,.22);border-color:var(--ok)}
+.ch.ok{background:rgba(32,227,255,.18);border-color:var(--cyan)}
+.ch.slabsi{background:rgba(255,194,61,.16);border-color:var(--warn)}
+.ch.bad{background:rgba(255,77,94,.2);border-color:var(--bad)}
+.un{font-size:12px;border:1px solid var(--line);border-radius:8px;padding:4px 6px;text-align:center;cursor:pointer;color:var(--lo);height:fit-content}
+.un.nej{color:var(--warn);border-color:var(--warn)}
+.err{color:var(--bad);font-size:13px;min-height:18px;margin-top:6px}
+.reveal table{width:100%;border-collapse:collapse;font-size:13px}
+.reveal td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}
+.reveal td:first-child{color:var(--lo);width:150px}
+.mute{color:var(--lo)}
+.viewer{border:1px solid var(--warn)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.mc{background:var(--bg2);border-radius:10px;padding:10px 12px}
+.mc b{display:block;font-size:20px}
+.mc span{color:var(--lo);font-size:12px}
+.hidden{display:none}
+textarea{width:100%;min-height:40px}
+</style>
+</head>
+<body>
+<header>
+  <a class="logo" href="/">NEON<b>CUT</b><sup>4.0</sup></a>
+  <div id="crumb">Zlatá sada</div>
+  <div class="sp"></div>
+  <div class="tabs">
+    <button class="tab on" data-v="rate">Hodnocení</button>
+    <button class="tab" data-v="d">Výsledek střihu (D)</button>
+    <button class="tab" data-v="learn">Učení a verze</button>
+  </div>
+  <span id="prog" class="pill">…</span>
+</header>
+<main>
+  <section id="v-rate">
+    <div class="card" id="player">
+      <div class="meta"><span id="mInfo">Načítám…</span><span id="mPart"></span></div>
+      <video id="vid" preload="auto" controls></video>
+      <div class="bar" id="bar"><b id="barScene"></b><i id="barMark"></i></div>
+      <div class="row" style="gap:8px;margin:4px 0 6px">
+        <button class="btn" id="bCore">▶ Moment (10 s před) <kbd>R</kbd></button>
+        <button class="btn" id="bClip">⏮ Celý klip (40 s před) <kbd>Z</kbd></button>
+        <button class="btn" id="bWide">Širší kontext ze záznamu <kbd>W</kbd></button>
+        <button class="btn" id="bAdd">+ Přidat moment odsud <kbd>M</kbd></button>
+      </div>
+      <details><summary class="mute" style="cursor:pointer;font-size:13px">Přepis 3 minuty před klipem (kontext)</summary><div class="tx before" id="txBefore"></div></details>
+      <div class="tx" id="tx"></div>
+      <div class="keys">mezerník přehrát/pauza · ← → 5 s · Tab další krok · čísla = volby v kroku · N nejistota kroku · Enter uložit · S přeskočit</div>
+    </div>
+    <div class="card" id="form"></div>
+    <div class="card reveal hidden" id="reveal"></div>
+  </section>
+
+  <section id="v-d" class="hidden">
+    <div class="card">
+      <div class="meta"><span id="dInfo">Načítám…</span><span id="dVer"></span></div>
+      <video id="dvid" preload="auto" controls></video>
+      <div class="tx" id="dtx"></div>
+      <div id="dform"></div>
+      <div class="err" id="derr"></div>
+      <div class="row end"><button class="btn primary" id="dSave">Uložit a další <kbd>Enter</kbd></button></div>
+    </div>
+  </section>
+
+  <section id="v-learn" class="hidden">
+    <div class="card"><h3>Stav zlaté sady</h3><div class="grid2" id="lStats"></div><div id="lQuota" style="margin-top:12px"></div></div>
+    <div class="card"><h3>Aktivní kreativní mozek</h3><div id="lState"></div>
+      <div class="row end">
+        <button class="btn" id="lTest">Otestovat kandidáta</button>
+        <button class="btn primary" id="lApprove">Schválit jako novou verzi</button>
+      </div>
+      <div class="err" id="lerr"></div>
+    </div>
+  </section>
+</main>
+<script src="/web/zlata.js"></script>
+</body>
+</html>

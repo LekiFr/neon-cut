@@ -23,10 +23,11 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 from .config import APP_DIR, DATA_DIR
 
-DIR = DATA_DIR / "uceni"
+DIR = Path(os.environ.get("NEONCUT_UCENI_DIR") or DATA_DIR / "uceni")   # env: a test copy
 TEST_VALID_H = 24
 
 

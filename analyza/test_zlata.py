@@ -235,7 +235,7 @@ def main():
     check("výběr: moment má kontext (zdroj má 40 s před a 20 s po)",
           all(m["t"] >= zlata.CLIP_BEFORE for m in new))
     d = zlata.detail(new[0])
-    check("detail: přepis momentu a širší kontext (3 min před)", d["prepis"] and "prepis_pred" in d and d["zdroj"])
+    check("detail: přepis momentu a širší kontext (3 min před)", d["prepis"] and "prepis_pred" in d and d["zdroj_url"] and d["zdroj"] in ("program", "náhodně"))
     zlata.ROOT = tmp
 
     for mod_name in ("verze_uceni_test", "zlata_eval_test"):
