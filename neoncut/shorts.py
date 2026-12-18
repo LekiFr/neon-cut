@@ -9,6 +9,7 @@ from .config import FPS
 
 W, H = 1080, 1920
 MIN, MAX = 15.0, 58.0                  # Shorts: up to 60 s; under 15 s a moment has no setup
+GAP = 8.0                              # a clip may grow over pauses this long (they are cut out anyway)
 CAM_H = 768                            # split layout: camera on top, game below (2 : 3)
 FONT_DIR = "C:/Windows/Fonts"
 
@@ -34,10 +35,13 @@ def pick(st, n=4):
         if not idx:
             continue
         i0, i1 = idx[0], idx[-1]
-        while line[i1]["e"] - line[i0]["s"] < MIN:                 # too short: setup before, reaction after
-            before = i0 > 0 and line[i0]["s"] - line[i0 - 1]["e"] < 3
-            after = i1 + 1 < len(line) and line[i1 + 1]["s"] - line[i1]["e"] < 3
-            if before and (not after or line[i1]["e"] - line[i0]["s"] < MIN * 0.6):
+        # the clip keeps only the speech (pauses are jump-cut): its length is the speech, not the window
+        # (Fortnite 18. 12.: a 15 s window became a 5 s short)
+        talk = lambda a, b: sum(line[i]["e"] - line[i]["s"] + 0.26 for i in range(a, b + 1))
+        while talk(i0, i1) < MIN:                                  # too short: setup before, reaction after
+            before = i0 > 0 and line[i0]["s"] - line[i0 - 1]["e"] < GAP
+            after = i1 + 1 < len(line) and line[i1 + 1]["s"] - line[i1]["e"] < GAP
+            if before and (not after or talk(i0, i1) < MIN * 0.6):
                 i0 -= 1
             elif after:
                 i1 += 1
@@ -51,7 +55,7 @@ def pick(st, n=4):
         while line[i1]["e"] - line[i0]["s"] > MAX and i0 < i1:
             i0 += 1
         a, b = line[i0]["s"], line[i1]["e"]
-        if b - a < 10 or any(c["take"] == s["take"] and a < c["b"] + 30 and b > c["a"] - 30 for c in out):
+        if talk(i0, i1) < MIN or any(c["take"] == s["take"] and a < c["b"] + 30 and b > c["a"] - 30 for c in out):
             continue
         out.append({"story": s["id"], "take": s["take"], "a": round(a, 2), "b": round(b, 2), "score": round(rate(s), 3),
                     "title": (s.get("title") or "").strip(), "units": [u["id"] for u in line[i0:i1 + 1]]})
@@ -210,8 +214,22 @@ def make(p, n=4):
         res.append(dict(c, file=name, dur=round(dur, 1), text=text[:300],
                         caption=f"{c['title'] or text[:60]} {tags}".strip()))
         p.log(f"Klip {k}: {c['title'] or '–'} ({dur:.0f} s, záznam {c['a'] / 60:.1f} min)")
-    (p.dir / "shorts.txt").write_text("\n\n".join(f"{r['file']} ({r['dur']:.0f} s)\n{r['caption']}" for r in res),
-                                      encoding="utf-8")
+    game = " #fortnite" if fortnite else ""
+    plat = {"TikTok": "#fyp #foryou #gaming" + game, "YouTube Shorts": "#shorts #gaming" + game,
+            "Instagram Reels": "#reels #gaming #gamer" + game}                 # ready to paste, per platform
+    (p.dir / "shorts.txt").write_text("\n\n".join(
+        f"{r['file']} ({r['dur']:.0f} s)\n" + "\n".join(f"{k}: {(r['title'] or r['text'][:60]).strip()} {v}" for k, v in plat.items())
+        for r in res), encoding="utf-8")
     p.set(shorts=res)
     p.save()
     return res
+
+
+if __name__ == "__main__":       # self-check: the length counts the speech that stays, not the pauses
+    U = lambda i, a, e: {"id": f"u{i}", "take": "t", "s": a, "e": e, "story": "s1" if i < 2 else "x"}
+    us = [U(i, i * 6.0, i * 6.0 + 2.5) for i in range(12)]       # 2.5 s of speech every 6 s
+    st = {"units": us, "stories": [{"id": "s1", "kind": "talk", "ai": 1.0, "s": 0, "e": 8.5, "take": "t",
+                                    "units": ["u0", "u1"], "punch": "u1"}]}
+    c = pick(st, 1)[0]
+    assert sum(us[int(u[1:])]["e"] - us[int(u[1:])]["s"] + 0.26 for u in c["units"]) >= MIN, c
+    print("shorts ok", len(c["units"]), "vět")

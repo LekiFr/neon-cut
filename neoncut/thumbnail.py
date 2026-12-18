@@ -92,12 +92,12 @@ def _font(size):
     return ImageFont.load_default()
 
 
-def _text(img, words, right_free):
+def _text(img, words, right_free, side="left"):
     """2–4 words, max two lines, as big as fits the free side; yellow + white, thick black outline, slight tilt."""
     words = words.upper().split()
     lines = [" ".join(words[: (len(words) + 1) // 2]), " ".join(words[(len(words) + 1) // 2:])] if len(words) > 2 else [" ".join(words)]
     lines = [l for l in lines if l]
-    room = int(TW * (0.52 if right_free else 0.92))
+    room = int(TW * (0.52 if right_free and side != "top" else 0.92))
     size = 170
     while size > 60:
         f = _font(size)
@@ -108,7 +108,9 @@ def _text(img, words, right_free):
     d = ImageDraw.Draw(layer)
     y = int(TH * 0.12)
     for i, l in enumerate(lines):
-        d.text((48, y), l, font=f, fill=(255, 230, 0) if i == 0 else (255, 255, 255), stroke_width=max(6, size // 12),
+        w = f.getbbox(l)[2]
+        x = TW - w - 48 if side == "right" else (TW - w) // 2 if side == "top" else 48
+        d.text((x, y), l, font=f, fill=(255, 230, 0) if i == 0 else (255, 255, 255), stroke_width=max(6, size // 12),
                stroke_fill=(0, 0, 0))
         y += int(size * 1.05)
     layer = layer.rotate(3, resample=Image.BICUBIC, center=(0, 0))
@@ -119,7 +121,11 @@ def _text(img, words, right_free):
     img.alpha_composite(layer)
 
 
-def make_one(take, t, words, out):
+SIDES = ["left", "right", "top"]   # three variants, three compositions (18. 12.: all three looked the same)
+HUD_ZOOM = 1.2                     # faceless: zoom in so the game's edge HUD (minimap, health) leaves the picture
+
+
+def make_one(take, t, words, out, side="left"):
     """Thumbnail around recording time t of a take (its layout tells where camera and game are)."""
     lay = take.get("layout") or {}
     cam_box = lay.get("cam")
@@ -133,10 +139,18 @@ def make_one(take, t, words, out):
             best, best_im = sc, im
     if best_im is None:
         return None
-    game = ImageOps.fit(_crop(best_im, lay.get("game", [0, 0, 1, 1])), (TW, TH), Image.LANCZOS)
+    if cam_box and side == "right":                  # the face stands on the right: text never there
+        side = "left"
+    g = lay.get("game", [0, 0, 1, 1])
+    if not cam_box:
+        m = (1 - 1 / HUD_ZOOM) / 2
+        g = [g[0] + (g[2] - g[0]) * m, g[1] + (g[3] - g[1]) * m, g[2] - (g[2] - g[0]) * m, g[3] - (g[3] - g[1]) * m]
+    game = ImageOps.fit(_crop(best_im, g), (TW, TH), Image.LANCZOS)
     game = ImageEnhance.Contrast(ImageEnhance.Color(game).enhance(1.4)).enhance(1.15)
     canvas = game.convert("RGBA")
-    shade = Image.linear_gradient("L").rotate(90).resize((TW, TH)).point(lambda v: int(v * 0.55))   # dark left: text
+    shade = Image.linear_gradient("L").rotate(90).resize((TW, TH)).point(lambda v: int(v * 0.55))   # dark where the text is
+    shade = ImageOps.mirror(shade) if side == "right" else Image.linear_gradient("L").rotate(180).resize((TW, TH)).point(
+        lambda v: int(v * 0.6)) if side == "top" else shade
     canvas.alpha_composite(Image.merge("RGBA", (*[Image.new("L", (TW, TH), 0)] * 3, shade)))
     person = None
     if cam_box:
@@ -153,7 +167,7 @@ def make_one(take, t, words, out):
         shadow.putalpha(person.getchannel("A").filter(ImageFilter.GaussianBlur(14)).point(lambda v: int(v * 0.6)))
         canvas.alpha_composite(shadow, (x - 12, TH - hgt + 10))
         canvas.alpha_composite(person, (x, TH - hgt + 4))
-    _text(canvas, words, bool(person))
+    _text(canvas, words, bool(person), side)
     img = canvas.convert("RGB")
     q = 92
     while True:                                       # YouTube: max 2 MB
@@ -172,7 +186,8 @@ def words_for(text, title, use_ai, lang=None):
         j = ai.json_ask("Úsek videa:\n" + text[:900],
                         "Napiš text na náhledový obrázek YouTube k tomuto úseku: 2 až 4 slova, velkými písmeny, "
                         f"{LANG.get(lang, 've stejném jazyce jako úsek (česky nebo slovensky)')}, chytlavé a pravdivé, "
-                        "bez emoji a bez uvozovek.",
+                        "bez emoji a bez uvozovek. Přepis má chyby rozpoznání řeči: piš spisovně a gramaticky "
+                        "správně, zkomolená slova oprav.",
                         {"type": "object", "properties": {"t": {"type": "string"}}, "required": ["t"]}, 30)
         t = " ".join((j.get("t") or "").replace('"', "").split()[:4])
         if len(t) >= 3:
@@ -199,7 +214,7 @@ def make(p, n=3):
             words = words_for(text, m["title"], use_ai, p.options().get("language"))
             p.progress("thumbs", (k - 0.5) / len(moments), f"Náhledový obrázek {k}/{len(moments)}: {words}")
             name = f"thumbnail_{k}.jpg"
-            if make_one(takes[m["take"]], (pu["s"] + pu["e"]) / 2, words, str(p.dir / name)):
+            if make_one(takes[m["take"]], (pu["s"] + pu["e"]) / 2, words, str(p.dir / name), SIDES[(k - 1) % 3]):
                 res.append({"file": name, "words": words, "t": round(pu["s"], 1)})
     finally:
         if use_ai:

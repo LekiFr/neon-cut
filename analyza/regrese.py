@@ -94,6 +94,9 @@ def main():
                                                           for x in st["scenar"]["sceny"])),
         ("4.0 scénář: každá vybraná scéna má roli a důvod",
          bool(st.get("scenar", {}).get("sceny")) and all(x["role"] and x["proc"] for x in st["scenar"]["sceny"])),
+        ("shorts: každý klip má po vystřižení pauz aspoň 15 s řeči (Fortnite 18. 12.: klip 5 s)",
+         all(sum(next(u for u in U if u["id"] == i)["e"] - next(u for u in U if u["id"] == i)["s"] + 0.26 for i in c["units"]) >= 15
+             for c in __import__("neoncut.shorts", fromlist=["pick"]).pick(st, 4))),
         ("žádný otřes do běžné řeči bez pointy",
          not any(c["kind"] in ("talk", "hook") and s["a"] < 10 and not any(abs(q["t"] - s["t"]) <= 1.5 for q in c["motion"]["punch"])
                  for c in tl["clips"] for s in c["motion"].get("shake", []))),
