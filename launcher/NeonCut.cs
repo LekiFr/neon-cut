@@ -1,6 +1,8 @@
-// NEON CUT launcher: starts run.bat (installs what is missing, starts the app, opens the browser) in the project folder.
+// NEON CUT launcher: starts the app (pythonw -m neoncut) in the project folder – its own window, no console, no browser.
+// Missing libraries are installed by the app itself in a visible window (neoncut/__main__.py).
 // Build (icon from launcher/ikona.py): C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe -target:winexe
 //   -win32icon:launcher\neoncut.ico -out:"%USERPROFILE%\Desktop\NEON CUT.exe" -r:System.Windows.Forms.dll launcher\NeonCut.cs
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Forms;
@@ -8,11 +10,14 @@ using System.Windows.Forms;
 class NeonCut {
     static void Main() {
         string dir = @"C:\Users\Honza\Desktop\neon cut";
-        if (!File.Exists(Path.Combine(dir, "run.bat"))) {
+        if (!File.Exists(Path.Combine(dir, "neoncut", "__main__.py"))) {
             MessageBox.Show("Nenašel jsem NEON CUT ve složce:\n" + dir, "NEON CUT");
             return;
         }
-        // full path: cmd may start elsewhere (AutoRun), "run.bat" alone was not found
-        Process.Start(new ProcessStartInfo("cmd.exe", "/c \"\"" + Path.Combine(dir, "run.bat") + "\"\"") { WorkingDirectory = dir, UseShellExecute = true });
+        try {
+            Process.Start(new ProcessStartInfo("pythonw.exe", "-m neoncut") { WorkingDirectory = dir, UseShellExecute = false });
+        } catch (Win32Exception) {           // pythonw not on PATH: the old way with a console
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c \"\"" + Path.Combine(dir, "run.bat") + "\"\"") { WorkingDirectory = dir, UseShellExecute = true });
+        }
     }
 }
