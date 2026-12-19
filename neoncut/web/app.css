@@ -41,6 +41,12 @@ label{display:block;color:var(--lo);font-size:12px;margin:14px 0 6px}
 .card.on{border-color:var(--neon);box-shadow:0 0 0 1px var(--neon),0 0 24px rgba(255,45,139,.25)}
 .card b{display:block;font-size:15px;margin-bottom:4px}
 .card .muted{font-size:12px}
+.card .dots{position:absolute;top:8px;right:8px;background:none;border:0;color:var(--lo);font-size:20px;line-height:1;padding:2px 8px;border-radius:8px;cursor:pointer}
+.card .dots:hover{color:var(--hi);background:var(--bg2)}
+.card.asking>:not(.del){display:none}
+.card .del{cursor:default;display:flex;flex-direction:column;gap:6px}
+.card .del .warn{color:var(--warn);font-size:12px}
+.btn.bad{background:rgba(255,77,94,.2);border-color:var(--bad)}
 .muted{color:var(--lo)}
 .ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70%}
 .pill{font:600 11px/1 Consolas,monospace;padding:6px 10px;border-radius:99px;border:1px solid var(--line);color:var(--lo);text-transform:uppercase;letter-spacing:.1em}

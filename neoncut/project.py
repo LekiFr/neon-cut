@@ -56,6 +56,22 @@ class Project:
             _open[p.id] = p
         return p
 
+    @classmethod
+    def delete(cls, pid):
+        """Removes the whole project folder (the user confirmed it). The source recordings stay: they live elsewhere.
+        Only a folder directly in PROJECTS_DIR, never while a job runs on it."""
+        import re
+        import shutil
+        d = (PROJECTS_DIR / str(pid)).resolve()
+        if not re.fullmatch(r"[\w-]+", str(pid)) or d.parent != PROJECTS_DIR.resolve() or not (d / "project.json").exists():
+            raise ValueError("Takový projekt neexistuje.")
+        with _lock:
+            p = _open.get(pid)
+            if p and p.busy():
+                raise RuntimeError("Na projektu právě něco běží – nejdřív to zastav.")
+            _open.pop(pid, None)
+        shutil.rmtree(d)
+
     @staticmethod
     def list_all():
         out = []

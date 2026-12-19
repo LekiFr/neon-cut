@@ -156,7 +156,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self._file(body) if body and Path(body).exists() else self._send(404, {})
                 return self._send(code, body)
             if parts[:2] == ["api", "projects"]:
-                return self._send(200, Project.list_all())
+                from . import zlata                        # how many gold-set moments each project holds (a warning on delete)
+                used = {}
+                for m in zlata.momenty().values():
+                    used[m["projekt"]] = used.get(m["projekt"], 0) + 1
+                return self._send(200, [dict(p, zlata=used.get(p["id"], 0)) for p in Project.list_all()])
             if parts[:2] == ["api", "settings"]:
                 from creative.channels import library
                 return self._send(200, {"settings": load_settings(), "defaults": DEFAULTS, "styles": STYLES,
@@ -225,6 +229,12 @@ class Handler(BaseHTTPRequestHandler):
         parts = self.path.strip("/").split("/")
         try:
             b = self._body()
+            if parts[:3] == ["api", "projects", "delete"]:
+                try:
+                    Project.delete(str(b.get("id") or ""))
+                except (ValueError, RuntimeError) as e:
+                    return self._send(400, {"error": str(e)})
+                return self._send(200, {"ok": True})
             if parts[:2] == ["api", "projects"]:
                 return self._send(200, {"id": Project.create(b.get("name") or "Nový střih").id})
             if parts[:2] == ["api", "settings"]:

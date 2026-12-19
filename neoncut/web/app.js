@@ -168,11 +168,31 @@ async function loadHome() {
   P = null; PID = null; if (ES) ES.close(); $("#crumb").textContent = ""; setStatus("idle");
   const list = await api("/api/projects");
   $("#projects").innerHTML = list.length ? list.map(p => `<div class="card" onclick="openProject('${p.id}')">
+    <button class="dots" title="Možnosti" onclick='event.stopPropagation(); askDelete(this, ${jsAttr(p.id)}, ${p.zlata || 0})'>⋯</button>
     <b>${esc(p.name)}</b><div class="muted">${new Date(p.created * 1000).toLocaleString("cs")}</div>
     <div style="margin-top:8px"><span class="tag">${esc(STAGE_NAMES[p.stage] || p.stage)}</span>${p.output ? '<span class="tag act">VIDEO</span>' : ""}${p.status === "error" ? '<span class="tag hook">CHYBA</span>' : ""}</div></div>`).join("")
     : `<div class="empty">Zatím žádný projekt. Začni nahoře.</div>`;
 }
 const STAGE_NAMES = {new: "nový", analyze: "analýza", paper: "příběhy", edit: "střih", review: "hotovo"};
+function askDelete(btn, id, zlata) {
+  const card = btn.closest(".card");
+  if (card.querySelector(".del")) return;
+  const box = document.createElement("div");
+  box.className = "del";
+  box.onclick = e => e.stopPropagation();
+  box.innerHTML = `<b>Odstranit projekt?</b><div class="muted">Smaže se celý projekt (analýza, střih, videa). Původní nahrávky zůstanou.</div>`
+    + (zlata ? `<div class="warn">Projekt používá zlatá sada (${zlata} momentů) – po smazání je nepůjde vyhodnotit.</div>` : "")
+    + `<div class="row" style="margin-top:8px"><button class="btn bad">Ano, odstranit</button><button class="btn">Ne</button></div>`;
+  const [yes, no] = box.querySelectorAll("button");
+  no.onclick = () => { box.remove(); card.classList.remove("asking"); };
+  yes.onclick = async () => {
+    yes.disabled = no.disabled = true;
+    try { await api("/api/projects/delete", {id}); toast("Projekt odstraněn"); loadHome(); }
+    catch (e) { yes.disabled = no.disabled = false; }
+  };
+  card.classList.add("asking");
+  card.appendChild(box);
+}
 async function newProject() {
   const r = await api("/api/projects", {name: $("#newName").value.trim() || "Nový střih"});
   await openProject(r.id);
