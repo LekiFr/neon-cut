@@ -1,4 +1,6 @@
 // NEON CUT launcher: starts run.bat (installs what is missing, starts the app, opens the browser) in the project folder.
+// Build (icon from launcher/ikona.py): C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe -target:winexe
+//   -win32icon:launcher\neoncut.ico -out:"%USERPROFILE%\Desktop\NEON CUT.exe" -r:System.Windows.Forms.dll launcher\NeonCut.cs
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Forms;
