@@ -20,8 +20,8 @@ class NeonCut {
         string own = Path.Combine(here, "python", "pythonw.exe");
         if (File.Exists(own) && File.Exists(Path.Combine(here, "neoncut", "__main__.py"))) {   // installed by Setup: its own Python
             if (Directory.GetFiles(Path.Combine(here, "data", "models"), "gemma-4-*.gguf").Length == 0) {
-                MessageBox.Show("NEON CUT je nainstalovaný, ale chybí mu AI modely.\n\nZkopíruj sem obsah složky „data“ od Honzy " +
-                                "(složky bin a models) a spusť NEON CUT znovu:\n\n" + Path.Combine(here, "data"), "NEON CUT – chybí modely");
+                MessageBox.Show("NEON CUT je nainstalovaný, ale chybí mu AI modely.\n\nSpusť instalátor NEON CUT Setup znovu – " +
+                                "chybějící modely si stáhne sám (je potřeba internet). Nebo je zkopíruj do:\n\n" + Path.Combine(here, "data"), "NEON CUT – chybí modely");
                 Process.Start("explorer.exe", "\"" + Path.Combine(here, "data") + "\"");
                 return;
             }

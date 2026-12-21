@@ -1,11 +1,33 @@
-# NEON CUT 2
+# NEON CUT
 
 > **© 2026 LekiFr · NEON CUT · Všechna práva vyhrazena.** Kód je zveřejněn jen ke čtení – bez svolení autora ho nesmíte kopírovat, upravovat ani používat. Viz [LICENSE](LICENSE).
 
-Offline AI střihač gaming záznamů. Zdarma, bez internetu (kromě volitelných memů a fotek).
+Offline AI střihač herních záznamů pro Windows. Z několikahodinového streamu udělá video jako od střihače: projde celý záznam, pochopí, o čem je, vybere nejlepší scény, sestříhá je a přidá efekty, memy, zvuky a hudbu. AI běží na tvém počítači – záznamy nikam neodcházejí.
 
-## Spuštění
-Dvojklik na `run.bat`. Otevře se prohlížeč s aplikací (http://127.0.0.1:7070).
+![Úvodní obrazovka](docs/1_start.jpg)
+
+## Instalace
+1. V **[Releases](https://github.com/LekiFr/neon-cut/releases/latest)** stáhni `NEON CUT Setup <verze>.exe` (jeden soubor) a spusť ho.
+2. Windows možná ukážou „Systém Windows ochránil počítač“ → **Další informace → Přesto spustit** (program není podepsaný placeným certifikátem).
+3. Instalátor si sám stáhne AI modely (~6,7 GB, jen poprvé) z oficiálních zdrojů a ověří je. Pak NEON CUT spustíš ze Startu nebo z plochy.
+
+Požadavky: Windows 10/11 64bit, 8 GB RAM, ~15 GB místa. Grafická karta není potřeba.
+
+## Jak to vypadá
+**Creative brain projde celý záznam** – o čem video bude, kdo hraje, zlomy děje:
+
+![Scénář](docs/2_scenar.png)
+
+**Střih** – časová osa (řeč, akce, zpomalení, memy, zoomy) a styl jako tvůj oblíbený youtuber:
+
+![Střih](docs/3_strih.jpg)
+
+**Ty máš poslední slovo** – každý meme, obrázek a zvuk před finálem schválíš nebo vyhodíš:
+
+![Schválení před finálem](docs/4_schvaleni.jpg)
+
+## Spuštění ze zdrojového kódu (pro vývoj)
+Dvojklik na `run.bat`.
 
 ## Postup
 1. **Nový střih** → vyber video nebo složku s videi, případně asset pack (zvuky, hudba, fonty).
