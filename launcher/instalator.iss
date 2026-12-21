@@ -25,7 +25,11 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 LicenseFile={#Build}\LICENSE
 #ifdef Modely
+#ifdef Assety
+OutputBaseFilename=NEON CUT Setup {#Verze} PLNY + asset pack
+#else
 OutputBaseFilename=NEON CUT Setup {#Verze} PLNY
+#endif
 DiskSpanning=yes
 DiskSliceSize=1990000000
 #else
