@@ -1,5 +1,7 @@
 # NEON CUT 2
 
+> **© 2026 LekiFr · NEON CUT · Všechna práva vyhrazena.** Kód je zveřejněn jen ke čtení – bez svolení autora ho nesmíte kopírovat, upravovat ani používat. Viz [LICENSE](LICENSE).
+
 Offline AI střihač gaming záznamů. Zdarma, bez internetu (kromě volitelných memů a fotek).
 
 ## Spuštění

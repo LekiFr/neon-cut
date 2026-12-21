@@ -17,3 +17,6 @@ __pycache__/
 
 # Místní nastavení Claude Code
 .claude/settings.local.json
+
+# Zlata sada = tvoje hodnoceni a momenty z tvych nahravek: jen u tebe, kamaradovi se neposila
+/analyza/zlata_sada/

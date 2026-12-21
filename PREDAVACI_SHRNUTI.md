@@ -36,7 +36,7 @@ dekódování Quick Sync v renderu (zaseklo se), 3 souběžné rendery (+1,5 %),
 Přepis ~66 min, AI příběhy+memy ~80–90 min, finál ~50 min, náhled ~32 min. PC je blízko svého maxima.
 
 ## Projekty
-- **Zakázka (slovenské 7DTD, zákazník @Xioraxik): `20261212-174849`** – Dynamický + reference, kamera vlevo. Reklamace (náhodné SFX 10:50/30:50, malá kamera) opravena, **nový finál vyrenderován 14. 12.** (`neon_cut.mp4`, 41,6 min, x264 CBR 30,1 Mbit/s, −14,2 LUFS, kamera 30 %); zaplacená 1. verze zálohována jako `neon_cut_v1_zaplacena.mp4`. Zbývá: poslat zákazníkovi.
+- **Zakázka (slovenské 7DTD, zákazník): `20261212-174849`** – Dynamický + reference, kamera vlevo. Reklamace (náhodné SFX 10:50/30:50, malá kamera) opravena, **nový finál vyrenderován 14. 12.** (`neon_cut.mp4`, 41,6 min, x264 CBR 30,1 Mbit/s, −14,2 LUFS, kamera 30 %); zaplacená 1. verze zálohována jako `neon_cut_v1_zaplacena.mp4`. Zbývá: poslat zákazníkovi.
 - `20261214-132517`, `20261214-161518` (záznam „závodíme v undergroundech…“ .mpg) – finály vznikly **pravděpodobně bez hudby/SFX/memů** (asset pack nebyl nalezen) → stříhat znovu.
 
 ## Otevřené body / další kroky

@@ -168,3 +168,4 @@ pre{white-space:pre-wrap;background:#05050a;border:1px solid var(--line);border-
 .sc .brief{color:#cbb8ff;font-size:11px;margin-top:4px}
 .sc .answer{color:#9fe8ff;font-size:11px;margin-top:2px}
 .sc .answer .no{color:var(--warn)}
+#copyright{position:fixed;right:14px;bottom:10px;z-index:50;font-size:11px;letter-spacing:.04em;color:rgba(255,255,255,.32);pointer-events:none;user-select:none}
