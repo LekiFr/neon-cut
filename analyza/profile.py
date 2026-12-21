@@ -12,7 +12,8 @@ import numpy as np
 SP = Path(__file__).resolve().parent.parent / "data" / "analyza"
 ch = sys.argv[1]
 vids = []
-for d in sorted((SP / "full" / ch).iterdir()):
+import os
+for d in sorted((Path(os.environ.get("FULL") or SP / "full") / ch).iterdir()):   # FULL: as batch.py
     if (d / "events_detail.json").exists():
         sc = json.loads((d / "scan.json").read_text(encoding="utf-8"))
         ev = json.loads((d / "events_detail.json").read_text(encoding="utf-8"))

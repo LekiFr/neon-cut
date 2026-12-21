@@ -1,5 +1,6 @@
 """Project state on disk + live event stream (Server-Sent Events) + background job runner."""
 import json
+import math
 import queue
 import threading
 import time
@@ -10,6 +11,20 @@ from pathlib import Path
 from .config import PROJECTS_DIR, load_settings
 
 _open = {}
+KOS_DAYS = 30
+
+
+def _kos():
+    return PROJECTS_DIR.parent / "kos"
+
+
+def _kos_item(name):
+    """A trash folder by its name – only directly in the trash (a name from the page is untrusted)."""
+    import re
+    d = (_kos() / str(name)).resolve()
+    if not re.fullmatch(r"[\w-]+__\d+", str(name)) or d.parent != _kos().resolve() or not d.is_dir():
+        raise ValueError("V koši takový projekt není.")
+    return d
 
 
 def _awake(on):
@@ -58,7 +73,8 @@ class Project:
 
     @classmethod
     def delete(cls, pid):
-        """Removes the whole project folder (the user confirmed it). The source recordings stay: they live elsewhere.
+        """Moves the whole project folder to the trash (PROJECTS_DIR/../kos): it can come back for 30 days (the user, 19. 12.:
+        20 projects deleted for good, a client's final among them). The source recordings stay: they live elsewhere.
         Only a folder directly in PROJECTS_DIR, never while a job runs on it."""
         import re
         import shutil
@@ -70,7 +86,47 @@ class Project:
             if p and p.busy():
                 raise RuntimeError("Na projektu právě něco běží – nejdřív to zastav.")
             _open.pop(pid, None)
-        shutil.rmtree(d)
+        kos = _kos()
+        kos.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(d), str(kos / f"{pid}__{int(time.time())}"))      # same disk: a rename, instant even for GBs
+
+    @staticmethod
+    def trash(purge_days=KOS_DAYS):
+        """[{name, id, title, deleted, days_left}] in the trash, newest first; older than purge_days is removed for good."""
+        import shutil
+        out = []
+        kos = _kos()
+        for d in sorted(kos.glob("*__*"), reverse=True) if kos.exists() else []:
+            pid, _, ts = d.name.rpartition("__")
+            age = (time.time() - int(ts)) / 86400 if ts.isdigit() else 0
+            if age > purge_days:
+                shutil.rmtree(d, ignore_errors=True)
+                continue
+            try:
+                title = json.loads((d / "project.json").read_text(encoding="utf-8")).get("name", pid)
+            except (OSError, ValueError):
+                title = pid
+            out.append({"name": d.name, "id": pid, "title": title, "deleted": int(ts) if ts.isdigit() else 0,
+                        "days_left": max(0, math.ceil(purge_days - age))})
+        return out
+
+    @staticmethod
+    def restore(name):
+        """Back from the trash under its old id (refused when a project of that id exists again)."""
+        import shutil
+        d = _kos_item(name)
+        pid = d.name.rpartition("__")[0]
+        if (PROJECTS_DIR / pid).exists():
+            raise RuntimeError("Projekt se stejným ID už existuje – nejdřív ho přejmenuj nebo smaž.")
+        shutil.move(str(d), str(PROJECTS_DIR / pid))
+        return pid
+
+    @staticmethod
+    def purge(name=None):
+        """For good: one item of the trash, or all of it (name=None)."""
+        import shutil
+        for d in [_kos_item(name)] if name else list(_kos().glob("*__*")):
+            shutil.rmtree(d)
 
     @staticmethod
     def list_all():

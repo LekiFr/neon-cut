@@ -16,6 +16,18 @@ using System.Windows.Forms;
 
 class NeonCut {
     static void Main() {
+        string here = AppDomain.CurrentDomain.BaseDirectory;
+        string own = Path.Combine(here, "python", "pythonw.exe");
+        if (File.Exists(own) && File.Exists(Path.Combine(here, "neoncut", "__main__.py"))) {   // installed by Setup: its own Python
+            if (Directory.GetFiles(Path.Combine(here, "data", "models"), "gemma-4-*.gguf").Length == 0) {
+                MessageBox.Show("NEON CUT je nainstalovaný, ale chybí mu AI modely.\n\nZkopíruj sem obsah složky „data“ od Honzy " +
+                                "(složky bin a models) a spusť NEON CUT znovu:\n\n" + Path.Combine(here, "data"), "NEON CUT – chybí modely");
+                Process.Start("explorer.exe", "\"" + Path.Combine(here, "data") + "\"");
+                return;
+            }
+            Process.Start(new ProcessStartInfo(own, "-m neoncut") { WorkingDirectory = here, UseShellExecute = false });
+            return;
+        }
         string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "neon cut");   // the same on every PC: Desktop\neon cut
         if (!File.Exists(Path.Combine(dir, "neoncut", "__main__.py"))) {
             MessageBox.Show("Nenašel jsem NEON CUT ve složce:\n" + dir, "NEON CUT");

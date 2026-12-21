@@ -172,6 +172,22 @@ async function loadHome() {
     <b>${esc(p.name)}</b><div class="muted">${new Date(p.created * 1000).toLocaleString("cs")}</div>
     <div style="margin-top:8px"><span class="tag">${esc(STAGE_NAMES[p.stage] || p.stage)}</span>${p.output ? '<span class="tag act">VIDEO</span>' : ""}${p.status === "error" ? '<span class="tag hook">CHYBA</span>' : ""}</div></div>`).join("")
     : `<div class="empty">Zatím žádný projekt. Začni nahoře.</div>`;
+  loadKos();
+}
+async function loadKos() {
+  const kos = await api("/api/kos"), box = $("#kos");
+  if (!box) return;
+  box.innerHTML = !kos.length ? "" : `<details${box.dataset.open ? " open" : ""} ontoggle="this.parentNode.dataset.open = this.open ? 1 : ''"><summary>Koš (${kos.length}) – smazané projekty jdou 30 dní vrátit</summary>`
+    + kos.map(k => `<div class="kos-row"><span><b>${esc(k.title)}</b> <span class="muted">· smazáno ${new Date(k.deleted * 1000).toLocaleString("cs")} · zbývá ${k.days_left} dní</span></span>
+      <span><button class="btn" onclick='kosAct("obnovit", ${jsAttr(k.name)})'>Obnovit</button>
+      <button class="btn bad" onclick='kosAct("smazat", ${jsAttr(k.name)}, ${jsAttr(k.title)})'>Smazat natrvalo</button></span></div>`).join("")
+    + `<div class="row end"><button class="btn bad" onclick='kosAct("vysypat")'>Vysypat koš</button></div></details>`;
+}
+async function kosAct(act, name, title) {
+  if (act === "smazat" && !confirm(`Smazat „${title}“ natrvalo? Tohle už vrátit nepůjde.`)) return;
+  if (act === "vysypat" && !confirm("Vysypat celý koš? Všechny projekty v něm se smažou natrvalo.")) return;
+  try { await api("/api/kos/" + act, name ? {name} : {}); toast({obnovit: "Projekt obnoven", smazat: "Smazáno natrvalo", vysypat: "Koš vysypán"}[act]); loadHome(); }
+  catch (e) {}
 }
 const STAGE_NAMES = {new: "nový", analyze: "analýza", paper: "příběhy", edit: "střih", review: "hotovo"};
 function askDelete(btn, id, zlata) {
@@ -180,14 +196,14 @@ function askDelete(btn, id, zlata) {
   const box = document.createElement("div");
   box.className = "del";
   box.onclick = e => e.stopPropagation();
-  box.innerHTML = `<b>Odstranit projekt?</b><div class="muted">Smaže se celý projekt (analýza, střih, videa). Původní nahrávky zůstanou.</div>`
-    + (zlata ? `<div class="warn">Projekt používá zlatá sada (${zlata} momentů) – po smazání je nepůjde vyhodnotit.</div>` : "")
+  box.innerHTML = `<b>Odstranit projekt?</b><div class="muted">Projekt se přesune do koše – 30 dní ho půjde vrátit. Původní nahrávky zůstanou.</div>`
+    + (zlata ? `<div class="warn">Projekt používá zlatá sada (${zlata} momentů) – dokud bude v koši, nepůjde je vyhodnotit.</div>` : "")
     + `<div class="row" style="margin-top:8px"><button class="btn bad">Ano, odstranit</button><button class="btn">Ne</button></div>`;
   const [yes, no] = box.querySelectorAll("button");
   no.onclick = () => { box.remove(); card.classList.remove("asking"); };
   yes.onclick = async () => {
     yes.disabled = no.disabled = true;
-    try { await api("/api/projects/delete", {id}); toast("Projekt odstraněn"); loadHome(); }
+    try { await api("/api/projects/delete", {id}); toast("Projekt přesunut do koše"); loadHome(); }
     catch (e) { yes.disabled = no.disabled = false; }
   };
   card.classList.add("asking");

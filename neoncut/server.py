@@ -155,6 +155,8 @@ class Handler(BaseHTTPRequestHandler):
                 if code == "file":
                     return self._file(body) if body and Path(body).exists() else self._send(404, {})
                 return self._send(code, body)
+            if parts[:2] == ["api", "kos"]:
+                return self._send(200, Project.trash())
             if parts[:2] == ["api", "projects"]:
                 from . import zlata                        # how many gold-set moments each project holds (a warning on delete)
                 used = {}
@@ -229,6 +231,19 @@ class Handler(BaseHTTPRequestHandler):
         parts = self.path.strip("/").split("/")
         try:
             b = self._body()
+            if parts[:2] == ["api", "kos"] and len(parts) == 3:
+                try:
+                    if parts[2] == "obnovit":
+                        return self._send(200, {"ok": True, "id": Project.restore(str(b.get("name") or ""))})
+                    if parts[2] == "smazat":
+                        Project.purge(str(b.get("name") or ""))
+                        return self._send(200, {"ok": True})
+                    if parts[2] == "vysypat":
+                        Project.purge()
+                        return self._send(200, {"ok": True})
+                except (ValueError, RuntimeError) as e:
+                    return self._send(400, {"error": str(e)})
+                return self._send(404, {})
             if parts[:3] == ["api", "projects", "delete"]:
                 try:
                     Project.delete(str(b.get("id") or ""))

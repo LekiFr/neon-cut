@@ -118,6 +118,7 @@
    "sfx_per_min": 6,
    "max_shot": 3.0,
    "pause": 0.12,
+   "auto_top": 0.33,
    "punch_d": 0.05
   },
   "mereni": {
@@ -209,7 +210,8 @@
    "punch_per_min": 2.0,
    "sfx_per_min": 3.0,
    "max_shot": 6.0,
-   "pause": 0.2,
+   "pause": 1.2,
+   "auto_top": 0.33,
    "meme_gap": 180,
    "card_gap": 90
   },

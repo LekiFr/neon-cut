@@ -46,6 +46,9 @@ label{display:block;color:var(--lo);font-size:12px;margin:14px 0 6px}
 .card.asking>:not(.del){display:none}
 .card .del{cursor:default;display:flex;flex-direction:column;gap:6px}
 .card .del .warn{color:var(--warn);font-size:12px}
+#kos{margin-top:18px}
+#kos summary{cursor:pointer;color:var(--lo)}
+.kos-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .btn.bad{background:rgba(255,77,94,.2);border-color:var(--bad)}
 .muted{color:var(--lo)}
 .ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70%}

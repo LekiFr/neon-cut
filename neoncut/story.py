@@ -192,8 +192,9 @@ def _rate(s, units):
     boring = ai.yes(ctx, "Je úsek nudný (čekání, technické řeči, nesrozumitelné mumlání)?")
     j = ai.json_ask(ctx, "Najdi pointu: index věty [n] s pointou nebo vrcholem (-1 když žádná). "
                          "Dej krátký název úseku (max 5 slov, v jazyce videa – česky, nebo slovensky). Vyber reakční meme, které by střihač dal hned "
-                         "po pointě (none když se nehodí). person = jméno skutečné osoby nebo postavy, o které hráč "
-                         "mluví (jinak prázdné).", SCHEMA)
+                         "po pointě (none když se nehodí). person = konkrétní jméno něčeho, co existuje i ve skutečnosti a o čem hráč "
+                         "mluví: osoba, filmová postava, značka a model auta, typ zbraně, zvíře, místo, značka (jinak prázdné; "
+                         "ne obecné slovo jako auto nebo pistole, ne jméno kamaráda).", SCHEMA)
     a = 0.45 * ai.sig(keep) + 0.4 * ai.sig(funny) + 0.15 * (1 - ai.sig(boring))
     s["ai"] = round(a, 3)
     s["score"] = round(0.4 * s["heur"] + 0.6 * a, 3)
@@ -205,8 +206,9 @@ def _rate(s, units):
         us[pi]["strong"] = True
         s["funny"] = round(ai.sig(funny), 3)          # memes are decided later in memes(), with the picture too
     person = (j.get("person") or "").strip()
-    if person and any(norm(t)[:5] in {norm(w["w"])[:5] for u in us for w in u["words"] if w["w"][:1].isupper()}
-                      for t in person.split() if len(t) > 2):
+    said = {norm(w["w"])[:5] for u in us for w in u["words"]}
+    # a proper name (capital or a digit: "Shakira", "AK-47") the player really said – not an AI guess
+    if person and re.search(r"[A-ZÁ-Ž0-9]", person) and any(norm(t)[:5] in said for t in person.split() if len(t) > 2):
         hit = next((u for u in us if any(norm(t)[:5] in norm(u["text"]) for t in person.split() if len(t) > 2)), None)
         if hit:
             hit["mention"] = person
@@ -430,7 +432,7 @@ def select(stories, units, opts, style, total):
 
     def run():
         return plan_stories({
-            "target": target[0], "keep": style["keep"], "cold_open": bool(opts["cold_open"]),
+            "target": target[0], "keep": style["keep"], "auto_top": style.get("auto_top"), "cold_open": bool(opts["cold_open"]),
             "stories": [{k: s.get(k) for k in ("id", "kind", "s", "e", "score", "premise", "title")} | {"punch": bool(s["punch"])}
                         | {"score": _worth(s, by_id)}                       # logistics −, real fun +, a sure meme moment +
                         | {"hook_score": _worth(s, by_id)}                  # a forced story is no teaser

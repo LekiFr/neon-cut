@@ -270,11 +270,12 @@ def skins():
     """Fortnite outfit names → image (fortnite-api.com, free, no key). Cached for a week."""
     import time
     cat = _file("fortnite_outfits", ".json")
-    if not cat.exists() or time.time() - cat.stat().st_mtime > 7 * 86400:
+    old = cat.exists() and '"series": true' in cat.read_text(encoding="utf-8")[:20000]   # older cache: no series name
+    if not cat.exists() or old or time.time() - cat.stat().st_mtime > 7 * 86400:
         try:
             js = json.loads(_get("https://fortnite-api.com/v2/cosmetics/br?language=en", 60))
             cat.write_text(json.dumps([{"n": c["name"], "img": c["images"].get("featured") or c["images"].get("icon"),
-                                        "series": bool(c.get("series"))} for c in js["data"]
+                                        "series": ((c.get("series") or {}).get("value") or "")} for c in js["data"]
                                        if c["type"]["value"] == "outfit" and c["images"].get("icon")]), encoding="utf-8")
         except (OSError, ValueError, KeyError):
             if not cat.exists():
@@ -284,6 +285,10 @@ def skins():
 
 # collab skins named like things players say all the time ("the storm is coming" ≠ X-Men's Storm)
 COMMON = {"storm", "zone", "ghost", "shadow", "hunter", "guard", "legend", "rocket", "turbo", "lynx", "raven", "drift"}
+# collab series whose characters exist outside the game: the real look is searched with this hint (the user, 19. 12.:
+# "Shakira v realitě, ne v battlepassu; Thor jak vypadal ve filmu"); other series (Gaming Legends…) keep the skin
+SERIES_HINT = {"icon series": "", "marvel series": "Marvel Cinematic Universe", "dc series": "DC Extended Universe",
+               "star wars series": "Star Wars"}
 
 
 def skin_names():
@@ -297,48 +302,144 @@ def skin_names():
 
 
 def skin(name):
+    """A skin named in speech: its REAL look when it has one (a singer, a film character), else the game look."""
     c = skin_names().get(name)
     if not c:
         return None
+    hint = SERIES_HINT.get(str(c.get("series") or "").lower())
+    if hint is not None:
+        got = real(c["n"], hint)
+        if got:
+            return got
     out = _file("skin_" + name, ".png")
     if not out.exists():
         sticker(_get(c["img"]), out, 560, border=0)
     return {"path": str(out), "title": c["n"], "credit": f"Fortnite skin „{c['n']}“: fortnite-api.com"}
 
 
-def person(term):
-    """Photo of a real person / character named in the video (Wikipedia, title must match the name)."""
+# what is NOT the real thing: the game version, a name page, a disambiguation (a friend "Dan" → "Topics referred to…")
+NOT_REAL = re.compile(r"video ?game|fortnite|battle royale|topics referred|disambiguation|given name|surname|family name|"
+                      r"list of|rozcestník|křestní jméno|příjmení|videohr", re.I)
+_last_wiki = [0.0]
+
+
+def _wiki(url):
+    """Wikimedia asks for gentle use: at most ~1 request a second (a burst got HTTP 429 on 19. 12.)."""
+    import time
+    wait = 1.0 - (time.time() - _last_wiki[0])
+    if wait > 0:
+        time.sleep(wait)
+    _last_wiki[0] = time.time()
+    return json.loads(_get(url))
+
+
+def _words(s):
+    return [t for t in re.sub(r"[^a-z0-9 ]", " ", s.lower()).split() if len(t) > 1]
+
+
+def _actor(title, api):
+    """A film / series character without a free picture: the actor who played it (Wikidata 'performer', with a photo)."""
+    js = _wiki(f"{api}?action=query&titles={urllib.parse.quote(title)}&prop=pageprops&ppprop=wikibase_item&format=json")
+    q = next(iter(js["query"]["pages"].values())).get("pageprops", {}).get("wikibase_item")
+    if not q:
+        return None
+    cl = _wiki(f"https://www.wikidata.org/w/api.php?action=wbgetentities&ids={q}&props=claims&format=json")["entities"][q]["claims"]
+    ids = [c["mainsnak"]["datavalue"]["value"]["id"] for c in cl.get("P175", []) if "datavalue" in c["mainsnak"]][:3]
+    if not ids:
+        return None
+    ents = _wiki(f"https://www.wikidata.org/w/api.php?action=wbgetentities&ids={'|'.join(ids)}&props=labels|claims"
+                 f"&languages=en&format=json")["entities"]
+    for i in ids:                                   # the first performer with a photo (shortcut: a voice actor counts too)
+        if ents[i]["claims"].get("P18"):
+            return ents[i]["labels"].get("en", {}).get("value")
+    return None
+
+
+def real(term, hint=""):
+    """The REAL look of what the player names: a person, a film character (else the actor who played it), a car, a gun,
+    an animal, a place… from Wikipedia / Wikimedia Commons (free pictures only). None when there is no real thing:
+    the game version, a friend's first name, a disambiguation. Cached; a network miss is never remembered."""
     term = term.strip()[:60]
-    if len([t for t in re.sub(r"[^a-z0-9 ]", "", term.lower()).split() if len(t) > 2]) < 2:
-        return None                                 # one word ("Jane") is a game character or a friend, not a celebrity
-    out = _file("person_" + term.lower(), ".png")
+    want = _words(term)
+    if not want or len("".join(want)) < 3:
+        return None
+    out = _file("real_" + term.lower() + "|" + hint, ".png")
     meta = out.with_suffix(".json")
     if meta.exists():
         return json.loads(meta.read_text(encoding="utf-8")) or None
-    info, net_error = None, False
+    info, net_error, exists, rejected = None, False, False, False
+    q = f"{term} {hint}".strip()
     for api in ("https://en.wikipedia.org/w/api.php", "https://cs.wikipedia.org/w/api.php"):
         try:
-            js = json.loads(_get(f"{api}?action=query&generator=search&gsrsearch={urllib.parse.quote(term)}&gsrlimit=1"
-                                 "&prop=pageimages|info|description&piprop=thumbnail&pithumbsize=900&format=json&inprop=url"))
+            js = _wiki(f"{api}?action=query&generator=search&gsrsearch={urllib.parse.quote(q)}&gsrlimit=1"
+                       "&prop=pageimages|info|description&piprop=thumbnail&pithumbsize=900&format=json&inprop=url")
             page = next(iter(((js.get("query") or {}).get("pages") or {}).values()), None)
-            src = page and (page.get("thumbnail") or {}).get("source")
-            want = {t for t in re.sub(r"[^a-z0-9 ]", "", term.lower()).split() if len(t) > 2}
-            have = set(re.sub(r"[^a-z0-9 ]", "", page["title"].lower()).split()) if page else set()
-            person = re.search(r"singer|rapper|actor|actress|musician|youtuber|streamer|footballer|player|athlete|personality|"
-                               r"celebrity|model|presenter|wrestler|boxer|\bdj\b|producer|"
-                               r"comedian|influencer|character|zpěva|herec|hereč|youtuber|fotbalist|postava",
-                               (page or {}).get("description", "") or "", re.I)
-            if src and len(want) >= 2 and want <= have and person:
-                sticker(_get(src), out, 560)
-                info = {"path": str(out), "title": page["title"],
-                        "credit": f"Obrázek „{page['title']}“: Wikipedia / Wikimedia Commons – {page.get('fullurl', '')}"}
+            if not page:
+                continue
+            have, desc = _words(page["title"]), page.get("description", "") or ""
+            # one word must BE the title ("Shakira", "AK-47"), more words must all be in it ("Lamborghini Aventador")
+            match = set(want) <= set(have) if len(want) > 1 else want == have[:1]
+            if not match:
+                continue
+            if NOT_REAL.search(desc) or NOT_REAL.search(page["title"]):
+                rejected = True                          # a game thing / a first name / a disambiguation: no real look
                 break
-        except (OSError, ValueError, KeyError):
+            exists = True
+            src, title, credit = (page.get("thumbnail") or {}).get("source"), page["title"], page.get("fullurl", "")
+            if not src and re.search(r"character|fictional|postava", desc, re.I):
+                actor = _actor(page["title"], api)
+                if actor:
+                    js = _wiki(f"{api}?action=query&titles={urllib.parse.quote(actor)}&prop=pageimages|info&piprop=thumbnail"
+                               "&pithumbsize=900&format=json&inprop=url&redirects=1")
+                    ap = next(iter(js["query"]["pages"].values()))
+                    src = (ap.get("thumbnail") or {}).get("source")
+                    title, credit = f"{term} ({actor})", ap.get("fullurl", "")
+            if src:
+                sticker(_get(src), out, 560)
+                info = {"path": str(out), "title": title,
+                        "credit": f"Obrázek „{title}“: Wikipedia / Wikimedia Commons – {credit}"}
+                break
+        except (OSError, ValueError, KeyError, StopIteration):
             net_error = True
             continue
+    # the wider internet (Openverse): only for a thing Wikipedia knows but has no free picture of, or a full name of
+    # 2+ words – a single unknown word is a friend's name or a game name, not a celebrity
+    if not info and not rejected and (exists or len(want) >= 2):
+        try:
+            info = _openverse(term, hint, out)
+        except (OSError, ValueError, KeyError):
+            net_error = True
     if info or not net_error:                          # never remember a miss caused by the network
         meta.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
     return info
+
+
+# a photo of something else: a costume, a toy, a drawing (the user wants how the thing looks in reality)
+NOT_PHOTO = re.compile(r"cosplay|lego|toy|figur|funko|fan ?art|drawing|sketch|cartoon|costume|minecraft|roblox|meme", re.I)
+
+
+def _openverse(term, hint, out):
+    """Openverse searches freely licensed pictures across the internet. Only licences that allow commercial use AND
+    changes (client videos, the sticker crops and frames the picture); the title must name the thing."""
+    want = set(_words(term))
+    js = _wiki("https://api.openverse.org/v1/images/?q=" + urllib.parse.quote(f"{term} {hint}".strip())
+               + "&license_type=commercial,modification&mature=false&page_size=12")
+    for r in js.get("results", []):
+        t = r.get("title") or ""
+        if want <= set(_words(t)) and not NOT_REAL.search(t) and not NOT_PHOTO.search(t) and r.get("url"):
+            try:
+                sticker(_get(r["url"], 20), out, 560)
+            except (OSError, ValueError):
+                continue                                # a dead link or not a picture: the next one
+            lic = (r.get("license") or "").upper() + " " + (r.get("license_version") or "")
+            return {"path": str(out), "title": term,
+                    "credit": f"Foto „{t}“ – {r.get('creator') or 'neznámý autor'}, CC {lic.strip()}: {r.get('foreign_landing_url', '')}"}
+    return None
+
+
+def person(term):
+    """What the player names in the video (kept for the editor's call): its real look, see real()."""
+    return real(term)
 
 
 def sticker(data, out, max_side=560, border=12, crop=None):

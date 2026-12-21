@@ -37,12 +37,12 @@ def smii():
     st, tl = p.state, p.state["timeline"]
     sel = [s for s in sorted(st["stories"], key=lambda s: s["s"]) if s["selected"]]
     has = lambda txt: any(txt in (s.get("text") or "") for s in sel)
-    hook = " ".join(u["text"] for u in st["units"] if u.get("hook"))
+    hook = " ".join(w["w"] for c in tl["clips"] if c["kind"] == "hook" for w in c.get("words", []))  # what the teaser really says (punch + the line before)
     m = tl["frames"] / 30 / 60
     out = [
         ("SMii7Y: teaser má kontext (6+ slov), ne holé „Oh my gosh.“", len(hook.split()) >= 6),
-        ("SMii7Y: bez vaty – každá scéna je silný moment, kostra děje, spojka nebo musí zůstat; 10–20 min",
-         10 <= m <= 20 and all((s.get("brain") or "").startswith(("silný příběh", "kostra děje", "spojuje scénu", "musí zůstat",
+        ("SMii7Y: bez vaty – každá scéna je silný moment, kostra děje, spojka nebo musí zůstat; 10–38 min (člověk: 31)",
+         10 <= m <= 38 and all((s.get("brain") or "").startswith(("silný příběh", "kostra děje", "spojuje scénu", "musí zůstat",
                                                                     "náhrada", "přidal jsi"))
                                for s in sel)),
         ("SMii7Y: video končí rozloučením „See you guys“", "See you guys" in (sel[-1].get("text") or "")),
@@ -50,11 +50,20 @@ def smii():
          has("Police finish") and has("death count") and has("face full of a jaw")),
         ("SMii7Y: logistika venku („there's no food here“, „What if you need a crowbar?“)",
          not has("there's no food here") and not has("What if you need a crowbar?")),
-        ("SMii7Y: aspoň 3 memy s vysokou jistotou", len(tl["overlays"]) >= 3),
+        ("SMii7Y: aspoň 1 meme s vysokou jistotou (SMii7Y sám obrázkové memy nepoužívá – humor dělá střih)", len(tl["overlays"]) >= 1),
         ("SMii7Y: žádný meme není prázdná šablona (Surprised Joey s bílými poli)",
          not any(o["kind"] == "meme" and assets.blank(o["path"]) >= assets.BLANK for o in tl["overlays"])),
         ("SMii7Y: žádný záběr uvnitř slova", not __import__("midword").count(st)[1]),
     ]
+    p.save()
+    try:                                                # the human editor's own cut of this stream (analyza/pary_*.py, 21. 12.)
+        import pary_neoncut
+        r = pary_neoncut.compare(p.id, "bwteSD1jmNQ")
+        out.append(("SMii7Y: délka a rytmus jako lidský střihač (Fat Chance: 25–38 min, úsek ≥ 9 s, ≤ 5 střihů/min)",
+                    25 <= r["neoncut"]["ponechano_min"] <= 38 and r["neoncut"]["delka_useku_median_s"] >= 9
+                    and r["neoncut"]["strihu_za_minutu"] <= 5))
+    except FileNotFoundError:                           # no paired human cut on this PC
+        pass
     shutil.rmtree(p.dir, ignore_errors=True)
     return out
 
@@ -86,7 +95,10 @@ def main():
     focus = [(out_t(c, f["t"]), c["src_in"] + f["t"] * c["speed"], f) for c in tl["clips"] for f in c["motion"].get("focus", [])]
     checks = [
         ("Stormbreaker je zbraň: plán videa v intru (Thor, Stormbreaker) zůstává", S["t00_s006"]["selected"]),
-        ("rate skinu: ohlášený rate i samotné hodnocení zůstávají", S["t00_s012"]["selected"] and S["t00_s013"]["selected"]),
+        ("rate skinu: ohlášený rate i samotné hodnocení zůstávají",           # by text: story ids move when the analysis runs again
+         all(x["selected"] for x in st["stories"] if "7 z 10" in (x.get("text") or "")
+             for x in (x, S.get((x.get("critic") or {}).get("payoff_of")) or x))
+         and any("7 z 10" in (x.get("text") or "") for x in st["stories"])),
         ("maturák / after: celá pasáž je venku", not kept(1470, 1566)),
         ("„Toto asi do videa dát nemůžu“: venku", not kept(2136, 2147)),
         ("zoom na „mapa nová“ v lobby: žádný HUD zoom do 0:30", not any(t < 30 and f["z"] == 2.0 and f["y"] < 0.2 for t, _, f in focus)),
@@ -114,6 +126,10 @@ def main():
          not any(c["kind"] in ("talk", "hook") and s["a"] < 10 and not any(abs(q["t"] - s["t"]) <= 1.5 for q in c["motion"]["punch"])
                  for c in tl["clips"] for s in c["motion"].get("shake", []))),
         ("rychlost: kritik čte text každé scény jen jednou (otázky k ní jdou za sebou)", critic_reads_once(st["stories"])),
+        ("obrázky 19. 12.: skutečná podoba (Shakira zpěvačka, Thor = herec z filmu), kamarád ani hra ne",
+         all(ok for _, ok in __import__("test_obrazky").checks())),
+        ("koš 19. 12.: smazaný projekt jde 30 dní vrátit (smazáno 20 projektů natrvalo)",
+         all(ok for _, ok in __import__("test_kos").checks())),
         ("asset pack 18. 12.: zvuky z packu se poznají podle názvu (dřív 490 nezařazených)",
          all(__import__("neoncut.assets", fromlist=["x"]).sfx_kind(n) == k for n, k in [
              ("08 Rewinding.wav", "rewind"), ("Wine Glass Shatter.mp3", "impact"), ("05 Reboot Failure.wav", "glitch"),

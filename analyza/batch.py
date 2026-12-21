@@ -12,7 +12,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent                       # the analysis scripts
 SP = HERE.parent / "data" / "analyza"                         # videos, results, log
 ROOT = r"C:\Users\Honza\Desktop\neon cut"
-FULL = SP / "full"
+import os as _os
+FULL = Path(_os.environ.get("FULL") or SP / "full")   # FULL=…/pary/tvurci: new creators inside the approved folder
 CH = ["WedryLP", "Alkanhraje", "SmusaGames", "m1th", "SMii7Y"]   # SMii7Y: faceless style (user, 17. 12.)
 import os
 CH = os.environ.get("CH", "").split(",") if os.environ.get("CH") else CH   # CH=SMii7Y: only that channel
@@ -46,9 +47,10 @@ def download():
         if dst.exists():
             continue
         dst.parent.mkdir(parents=True, exist_ok=True)
+        time.sleep(int(os.environ.get("PAUSE", 0)))   # PAUSE=300: a person-like pace (YouTube's bot check, 19. 12.)
         for attempt in range(3):
             log(f"stahuji {ch} {vid} ({sec / 60:.0f} min), pokus {attempt + 1}")
-            r = subprocess.run([sys.executable, "-I", "-m", "yt_dlp", "--no-warnings", "-q", "--ffmpeg-location", ROOT + r"\data\bin",
+            r = subprocess.run([sys.executable, "-I", "-m", "yt_dlp", "--no-warnings", "-q", "--js-runtimes", "node", "--ffmpeg-location", ROOT + r"\data\bin",
                                 "-f", f"bv*[height<={HEIGHT}][ext=mp4]+ba[ext=m4a]/b[height<={HEIGHT}]/worst", "-o", str(dst.with_suffix(".%(ext)s")),
                                 "--merge-output-format", "mp4", f"https://www.youtube.com/watch?v={vid}"], capture_output=True)
             if dst.exists():

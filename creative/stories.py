@@ -30,7 +30,7 @@ def plan_stories(f):
     target = f.get("target") or min(1200.0, max(150.0, total * f.get("keep", 0.3)))
     limit = target * 1.08
     ranks = sorted(s["rank"] for s in st.values() if not s.get("must"))     # the skeleton's 1.0 must not raise the bar
-    floor = max(MIN_RANK, ranks[int(len(ranks) * (1 - AUTO_TOP))]) if not f.get("target") and len(ranks) >= 20 else MIN_RANK
+    floor = max(MIN_RANK, ranks[int(len(ranks) * (1 - (f.get("auto_top") or AUTO_TOP)))]) if not f.get("target") and len(ranks) >= 20 else MIN_RANK
     why, log, out = {}, [], set()
     sel = set()
     used = 0.0
