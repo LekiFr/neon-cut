@@ -59,9 +59,9 @@ def smii():
     try:                                                # the human editor's own cut of this stream (analyza/pary_*.py, 21. 12.)
         import pary_neoncut
         r = pary_neoncut.compare(p.id, "bwteSD1jmNQ")
-        out.append(("SMii7Y: délka a rytmus jako lidský střihač (Fat Chance: 25–38 min, úsek ≥ 9 s, ≤ 5 střihů/min)",
-                    25 <= r["neoncut"]["ponechano_min"] <= 38 and r["neoncut"]["delka_useku_median_s"] >= 9
-                    and r["neoncut"]["strihu_za_minutu"] <= 5))
+        out.append(("SMii7Y: délka a rytmus jako lidský střihač (Fat Chance: 25–38 min, úsek 12–25 s, 2–4 střihy/min; člověk 31 min, 15 s, 3,1)",
+                    25 <= r["neoncut"]["ponechano_min"] <= 38 and 12 <= r["neoncut"]["delka_useku_median_s"] <= 25
+                    and 2 <= r["neoncut"]["strihu_za_minutu"] <= 4))
     except FileNotFoundError:                           # no paired human cut on this PC
         pass
     shutil.rmtree(p.dir, ignore_errors=True)

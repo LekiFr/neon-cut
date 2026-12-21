@@ -102,13 +102,19 @@ class Editor:
                 b = self._clear(s["take"], quiet_point(e, run[-1]["e"] + 0.05, run[-1]["e"] + 0.8 + br, run[-1]["e"] + pause / 2 + br),
                                 run[-1]["e"], run[-1]["e"] + 1)
                 prev = self.clips[-1] if self.clips else None
+                joined = False
+                if prev and prev["kind"] == "talk" and prev["take"] == s["take"] and 0 <= a - prev["src_out"] < self.st.get("fill", 0):
+                    # a few seconds skipped are only a jump: keep them (human editors skip ~14 s, not 4 s; pary_rozbor 21. 12.)
+                    prev["src_out"] = a
+                    prev["frames"] = max(2, int(round((a - prev["src_in"]) * FPS)))
+                    joined = True
                 if prev and prev["kind"] == "talk" and prev["take"] == s["take"] and prev["src_in"] < a < prev["src_out"]:
                     m = self._clear(s["take"], quiet_point(e, a, self.clips[-1]["src_out"], (a + self.clips[-1]["src_out"]) / 2),
                                     self.clips[-1]["src_in"] + 0.2, b - 0.2)
                     self.clips[-1]["src_out"] = m
                     self.clips[-1]["frames"] = max(2, int(round((m - self.clips[-1]["src_in"]) * FPS)))
                     a = m
-                c = self.add(s["take"], a, b, s["id"], story_start=ri == 0, jump=ri > 0)
+                c = self.add(s["take"], a, b, s["id"], story_start=ri == 0, jump=ri > 0 and not joined)
                 c["words"] = [w for u in run for w in u["words"] if a - 0.02 <= w["s"] < b]
                 for u in run:
                     if u["id"] == s["punch"] or (u["strong"] and u["words"]):

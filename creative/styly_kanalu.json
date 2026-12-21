@@ -212,6 +212,7 @@
    "max_shot": 6.0,
    "pause": 1.2,
    "auto_top": 0.33,
+   "fill": 2.5,
    "meme_gap": 180,
    "card_gap": 90
   },
