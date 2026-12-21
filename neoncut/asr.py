@@ -38,7 +38,8 @@ _models = {}
 def _model(key, log):
     if key not in _models:
         from faster_whisper import WhisperModel
-        path = str(SK_MODEL) if key == "sk" else key
+        own = MODELS_DIR / f"faster-whisper-{key}"           # bundled by the full installer: no download on first use
+        path = str(SK_MODEL) if key == "sk" else str(own) if (own / "model.bin").exists() else key
         log(f"Načítám model přepisu {'slovenský (KInIT)' if key == 'sk' else key}…")
         _models[key] = WhisperModel(path, device="cpu", compute_type="int8", cpu_threads=os.cpu_count() or 4)
     return _models[key]

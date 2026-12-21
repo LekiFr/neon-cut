@@ -58,6 +58,10 @@ def download():
                 break
             err = r.stderr.decode("utf-8", "replace")
             log(f"chyba stahování {ch} {vid}: {err[-300:]}")
+            if "not a bot" in err:                            # YouTube's bot check: stop, never get around it
+                log("YouTube kontrola robota – stahování končí")
+                log("STAHOVÁNÍ HOTOVO")
+                return
             if "members-only" in err or "Private video" in err or "unavailable" in err:
                 with open(SP / "skip.txt", "a") as f:         # never downloadable: the next video of the channel instead
                     f.write(vid + "\n")

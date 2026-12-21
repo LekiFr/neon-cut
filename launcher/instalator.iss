@@ -1,7 +1,9 @@
-; © 2026 LekiFr – NEON CUT. Všechna práva vyhrazena. Viz LICENSE.
+﻿; © 2026 LekiFr – NEON CUT. Všechna práva vyhrazena. Viz LICENSE.
 ; Instalátor NEON CUT (Inno Setup 7). Sestaví ho launcher\instalator.ps1: připraví složku
 ; (kód z gitu + vlastní Python s knihovnami + NEON CUT.exe) a předá ji sem jako /DBuild=...
-; AI modely a asset pack v instalátoru nejsou (5+ GB, licence): patří do {app}\data, spouštěč na ně upozorní.
+; /DModely=1 (+ /DData=složka data, /DTurbo=model přepisu): plný instalátor i s AI modely (~7 GB), rozdělený na díly
+; po 1,9 GB (GitHub bere soubor do 2 GB) – všechny díly musí ležet vedle Setup.exe. Bez /DModely: malý, jen program
+; (aktualizace; modely z plné instalace zůstávají). Asset pack v instalátoru není nikdy (licence).
 
 #ifndef Build
   #error Spusť launcher\instalator.ps1 (předá cestu k připravené složce)
@@ -22,7 +24,13 @@ DefaultGroupName=NEON CUT
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 LicenseFile={#Build}\LICENSE
+#ifdef Modely
+OutputBaseFilename=NEON CUT Setup {#Verze} PLNY
+DiskSpanning=yes
+DiskSliceSize=1990000000
+#else
 OutputBaseFilename=NEON CUT Setup {#Verze}
+#endif
 SetupIconFile={#Build}\launcher\neoncut.ico
 UninstallDisplayIcon={app}\NEON CUT.exe
 Compression=lzma2/ultra64
@@ -39,6 +47,21 @@ Name: "plocha"; Description: "Zástupce na ploše"; GroupDescription: "Zástupci
 
 [Files]
 Source: "{#Build}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+#ifdef Modely
+; AI modely a nástroje (licence: THIRD_PARTY.txt) – už zkomprimované, nekomprimovat znovu
+Source: "{#Data}\models\gemma-4-E4B-it-Q4_0.gguf"; DestDir: "{app}\data\models"; Flags: nocompression ignoreversion
+Source: "{#Data}\models\mmproj-gemma-4-E4B-it-Q8_0.gguf"; DestDir: "{app}\data\models"; Flags: nocompression ignoreversion
+Source: "{#Data}\models\face_detection_yunet_2023mar.onnx"; DestDir: "{app}\data\models"; Flags: ignoreversion
+Source: "{#Data}\models\whisper-large-v3-turbo-sk-ct2\*"; DestDir: "{app}\data\models\whisper-large-v3-turbo-sk-ct2"; Flags: nocompression ignoreversion recursesubdirs createallsubdirs
+Source: "{#Data}\models\rembg\*"; DestDir: "{app}\data\models\rembg"; Flags: nocompression ignoreversion recursesubdirs createallsubdirs
+Source: "{#Turbo}\*"; DestDir: "{app}\data\models\faster-whisper-large-v3-turbo"; Flags: nocompression ignoreversion
+Source: "{#Data}\bin\ffmpeg.exe"; DestDir: "{app}\data\bin"; Flags: ignoreversion
+Source: "{#Data}\bin\llama\*"; DestDir: "{app}\data\bin\llama"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
+#ifdef Assety
+; tvůj asset pack (cizí hudba, memy, videa – NIKDY ne do veřejných Releases): NEON CUT ho použije, když pole nevyplníš
+Source: "{#Assety}\*"; DestDir: "{app}\asset pack"; Flags: nocompression ignoreversion recursesubdirs createallsubdirs
+#endif
 
 [Dirs]
 Name: "{app}\data"; Flags: uninsneveruninstall

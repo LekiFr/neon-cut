@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import story, download, learn, manual, media, pipeline
-from .config import DEFAULTS, STYLES, WEB_DIR, load_settings, save_settings
+from .config import APP_DIR, DEFAULTS, STYLES, WEB_DIR, load_settings, save_settings
 from .project import Project
 
 UNIT_KEYS = ("id", "take", "s", "e", "text", "story", "selected", "hook", "strong", "meme", "mention", "conf")
@@ -274,7 +274,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"error": "Složka, soubor ani odkaz se záznamem neexistuje."})
                 if b.get("assets_dir") and not Path(b["assets_dir"]).is_dir():
                     return self._send(400, {"error": "Složka asset packu neexistuje."})
-                p.state.update(footage_dir=folder, assets_dir=(b.get("assets_dir") or "").strip(),
+                own = APP_DIR / "asset pack"               # the full installer's pack: used when the field is left empty
+                p.state.update(footage_dir=folder, assets_dir=(b.get("assets_dir") or "").strip() or (str(own) if own.is_dir() else ""),
                                name=b.get("name") or p.state["name"])
                 p.state["options"].update({k: v for k, v in (b.get("options") or {}).items() if k in DEFAULTS})
                 p.save()

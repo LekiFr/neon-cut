@@ -130,6 +130,8 @@ def main():
          all(ok for _, ok in __import__("test_obrazky").checks())),
         ("koš 19. 12.: smazaný projekt jde 30 dní vrátit (smazáno 20 projektů natrvalo)",
          all(ok for _, ok in __import__("test_kos").checks())),
+        ("instalátor 21. 12.: přibalený model přepisu se použije, nic se nestahuje",
+         all(ok for _, ok in __import__("test_instalace").checks())),
         ("asset pack 18. 12.: zvuky z packu se poznají podle názvu (dřív 490 nezařazených)",
          all(__import__("neoncut.assets", fromlist=["x"]).sfx_kind(n) == k for n, k in [
              ("08 Rewinding.wav", "rewind"), ("Wine Glass Shatter.mp3", "impact"), ("05 Reboot Failure.wav", "glitch"),

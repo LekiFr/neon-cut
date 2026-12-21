@@ -5,6 +5,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Iscc,
     [string]$Verze = "4.0",
+    [switch]$Modely,                 # plný instalátor i s AI modely (~7 GB, díly po 1,9 GB)
+    [string]$Assety = "",            # + tvůj asset pack (jen pro soukromé předání, nikdy do veřejných Releases)
     [string]$Prac = "$env:TEMP\neoncut_instalator"
 )
 $ErrorActionPreference = "Stop"
@@ -19,7 +21,7 @@ New-Item -ItemType Directory -Force "$build\python" | Out-Null
 
 Write-Host "1/5 kód z posledního commitu"
 Push-Location $root
-git archive --format=zip -o "$Prac\kod.zip" HEAD neoncut creative LICENSE README.md requirements.txt run.bat PRAVIDLA_STRIHU.txt SEZNAM_MEMU.txt
+git archive --format=zip -o "$Prac\kod.zip" HEAD neoncut creative LICENSE THIRD_PARTY.txt README.md requirements.txt run.bat PRAVIDLA_STRIHU.txt SEZNAM_MEMU.txt
 Pop-Location
 Expand-Archive "$Prac\kod.zip" $build
 # spouštěč a instalátor z pracovní složky (mají vlastní vývoj, kód aplikace jen z commitu)
@@ -46,6 +48,13 @@ Push-Location $build
 if ($LASTEXITCODE) { Pop-Location; throw "NEON CUT se s přibaleným Pythonem nenačte" }
 Pop-Location
 $out = Join-Path $root "export\instalator"
-& $Iscc /Q "/DBuild=$build" "/DVerze=$Verze" "/O$out" "$root\launcher\instalator.iss"
+$extra = @()
+if ($Modely) {
+    $turbo = Get-ChildItem "$env:USERPROFILE\.cache\huggingface\hub\models--mobiuslabsgmbh--faster-whisper-large-v3-turbo\snapshots" -Directory | Select-Object -First 1
+    if (-not $turbo) { throw "chybí model přepisu large-v3-turbo (stáhne se při prvním přepisu v NEON CUTu)" }
+    $extra += "/DModely=1", "/DData=$root\data", "/DTurbo=$($turbo.FullName)"
+}
+if ($Assety) { $extra += "/DAssety=$Assety" }
+& $Iscc /Q "/DBuild=$build" "/DVerze=$Verze" "/O$out" @extra "$root\launcher\instalator.iss"
 if ($LASTEXITCODE) { throw "Inno Setup selhal" }
-Get-ChildItem $out -Filter "*.exe" | Select-Object Name, @{n = "MB"; e = { [math]::Round($_.Length / 1MB) } }
+Get-ChildItem $out | Select-Object Name, @{n = "MB"; e = { [math]::Round($_.Length / 1MB) } }
