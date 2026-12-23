@@ -1,6 +1,25 @@
 {
   "version": "0.0.1",
   "configurations": [
-    {"name": "neoncut-test", "runtimeExecutable": "python", "runtimeArgs": ["-m", "neoncut", "7071", "--no-browser"], "port": 7071}
+    {
+      "name": "neoncut-test",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "neoncut",
+        "7071",
+        "--no-browser"
+      ],
+      "port": 7071
+    },
+    {
+      "name": "neon5-test",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set NEON5_DATA=%TEMP%\\neon5_zk&& python -m neon5 7072 --no-browser"
+      ],
+      "port": 7072
+    }
   ]
 }

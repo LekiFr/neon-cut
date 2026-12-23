@@ -4,7 +4,7 @@ Features: log-mel of the voice band (300–3400 Hz) at 20 frames/s, each band an
 sound effects the editor laid on top weigh less. Every 3 s window of the edit is searched in the whole stream (FFT
 cross-correlation, normalized); windows with a clear match and the same offset become kept segments.
 
-    python analyza/pary_zarovnej.py 30   → audio of the first 30 pairs (pary.json) + data/analyza/pary/zarovnani/<id>.json"""
+    python analyza/pary_zarovnej.py 30 [vinesauce_vyber.json]   → audio of the first 30 pairs (pary.json) + data/analyza/pary/zarovnani/<id>.json"""
 import json
 import subprocess
 import sys
@@ -26,7 +26,7 @@ class BotCheck(RuntimeError):
     """YouTube asks to prove we are not a bot: we slow down, we never log in or solve it."""
 
 
-PAUSE_S = 300                           # between pairs: a person-like pace (19. 12.: dozens in a row → bot check)
+PAUSE_S = 120                           # between pairs: a person-like pace (19. 12.: dozens in a row → bot check)
 
 
 def folder_gb():
@@ -126,7 +126,7 @@ def run_pair(p, vod_path=None):
 if __name__ == "__main__":
     import ctypes
     ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)   # below normal: NEON CUT first
-    pairs = json.loads((PARY / "pary.json").read_text(encoding="utf-8"))
+    pairs = json.loads((PARY / (sys.argv[2] if len(sys.argv) > 2 else "pary.json")).read_text(encoding="utf-8"))
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 5
     import time
     bots = 0

@@ -1,7 +1,7 @@
 NEON CUT – součásti třetích stran / third-party components
 (NEON CUT sám: © 2026 LekiFr, všechna práva vyhrazena – viz LICENSE)
 
-Plný instalátor přibaluje tyto AI modely a nástroje. Každý má vlastní licenci:
+Instalátor přibaluje nebo si stahuje tyto AI modely a nástroje. Každý má vlastní licenci:
 
 - Gemma 4 E4B (gemma-4-E4B-it-Q4_0.gguf, mmproj-gemma-4-E4B-it-Q8_0.gguf) – Google, Apache License 2.0
   https://huggingface.co/google/gemma-4-E4B-it · https://ai.google.dev/gemma/docs/gemma_4_license
@@ -10,6 +10,9 @@ Plný instalátor přibaluje tyto AI modely a nástroje. Každý má vlastní li
 - whisper-large-v3-turbo-sk – KInIT, MIT – https://huggingface.co/kinit/whisper-large-v3-turbo-sk
 - u2net_human_seg (rembg) – Apache License 2.0 – https://github.com/danielgatis/rembg
 - YuNet face detection – OpenCV Zoo, MIT – https://github.com/opencv/opencv_zoo
+- YAMNet (rozpoznání zvuků) – Google, Apache License 2.0, převod audiomagic – https://huggingface.co/audiomagic/yamnet-onnx
 - llama.cpp – MIT – https://github.com/ggml-org/llama.cpp
 - FFmpeg 9.0.2 (essentials build, gyan.dev) – GNU GPL v3. Zdrojový kód: https://ffmpeg.org a https://www.gyan.dev/ffmpeg/builds/
 - Python 3.12 – PSF License – https://www.python.org; knihovny Pythonu ve složce python\Lib\site-packages mají licence u sebe.
+- Tcl/Tk 8.6 (součást Pythonu, okna pro výběr souboru) – licence Tcl/Tk (BSD) – https://www.tcl-lang.org
+- Microsoft Visual C++ Runtime (msvcp140.dll, vcruntime140.dll…) – © Microsoft, volně šiřitelné soubory Visual C++ – https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist
