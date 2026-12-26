@@ -1,0 +1,409 @@
+{
+ "Slovenský let's play": {
+  "popis": "Slovenský let's play s kamerou vlevo nahoře: tvrdé střihy, hudba jen na začátku a na konci. Změřené ze čtyř hotových videí.",
+  "style": "dynamic",
+  "refs": [
+   "",
+   "",
+   ""
+  ],
+  "options": {
+   "captions_mode": "off",
+   "effects": true,
+   "web_media": true,
+   "cold_open": true,
+   "music": true,
+   "music_where": "ends",
+   "cam_x": 0.0,
+   "cam_y": 0.0,
+   "cam_w": 0.27,
+   "cam_border": false,
+   "language": "sk",
+   "glossary": "# správně = jak to přepis slyší (hvězdička = libovolná koncovka)\nwrench = vreňč*, vreng*, vrenč*, vranč*, vrendž*\ntrader = trajder*\nfetch = feč*, fitch\nworkbench = work bandž, workbandž\nbicykel = bajcyklo\nguys = geis, gájs, gajs, gájsť\nBlood Moon = blackmun, bladmon, blanom, blanum, blanon, blávnom\nbiom = bajom*\nforged iron = forgiron, forgironu\nsandbag = standbag*\n7 Days to Die = sevn ds doj, sevn d, seven days to die, sevn dejs tu daj",
+   "genre": "auto",
+   "safe_music": true
+  },
+  "knobs": {
+   "react_every": 30,
+   "grow_every": 45,
+   "punch_per_min": 0.9,
+   "punch_d": 0.04,
+   "sfx_per_min": 1.6,
+   "meme_gap": 150,
+   "meme_place": "middle",
+   "close_share": 0.25,
+   "card_inside": true,
+   "card_gap": 120,
+   "card_every": 600,
+   "max_shot": 16,
+   "pause": 0.45,
+   "share": 0.22,
+   "longest": 1500,
+   "cam_ends": 15,
+   "push": 0,
+   "flip": 1.0,
+   "trans_per_min": 0,
+   "shake_per_min": 0.15,
+   "still": 0.8,
+   "hits": 0.35
+  },
+  "odhad": [
+   "pause, share, max_shot a shake_per_min jsou zatím odhad (hlavně podle WedryLP)",
+   "still: v jeho videích tvoří tiché pauzy 4–6 % času, pětka jich měla 13 %; hodnota je nastavená tak, aby vyšla stejně",
+   "punch_per_min, sfx_per_min, meme_gap: přání uživatele po zhlédnutí celého videa (22. 12.: „trochu více by šlo, jen trochu“), asi dvakrát víc, než bylo; memů má v hotových videích míň (jeden za 7 minut)",
+   "hits: v jeho videích jsou údery skoro žádné a svist 0,15–1,0 za minutu, proto má úder jen třetina nejsilnějších přiblížení a ostatní tichý svist",
+   "výběr scén: žádná dvojice stream + střih, nic se z těchto videí neučilo"
+  ],
+  "genre": "survival",
+  "mereni": {
+   "videi": 4,
+   "delka_min": [
+    16.3,
+    22.2,
+    26.4,
+    27.1
+   ],
+   "strihu_za_min": [
+    11.8,
+    9.3,
+    13.6,
+    5.1
+   ],
+   "zaber_median_s": [
+    2.7,
+    3.6,
+    2.2,
+    7.0
+   ],
+   "podil_ticha": [
+    0.14,
+    0.07,
+    0.07,
+    0.08
+   ],
+   "vlozek_za_min": [
+    2.4,
+    1.9,
+    2.5,
+    0.5
+   ],
+   "cela_kamera_za_min": [
+    2.5,
+    1.7,
+    1.7,
+    1.1
+   ],
+   "skoku_na_kameru_s_uderem": "asi 5–10 % ze 108",
+   "zvetsene_okno_za_min": [
+    2.6,
+    5.0,
+    1.3,
+    0.9
+   ],
+   "zvetsene_okno": "35–47 % šířky, medián 0,5–2 s (počet je horní odhad, naklonění ke kameře vypadá stejně)",
+   "detail_obliceje": "asi čtvrtina střihů na celou kameru (10 z 33)",
+   "pribliznuti_na_text_za_min": [
+    0.26,
+    0.25,
+    0.45,
+    0.91
+   ],
+   "pribliznuti_na_text": "medián 2,6 s, panel nebo dopis zaplní obraz (1,7–4×), kamera přitom zmizí",
+   "memu_za_video": [
+    0,
+    2,
+    3,
+    7
+   ],
+   "memu_celkem": "13 za 92 min, medián 1,5 s, uprostřed nebo přes celý obraz",
+   "cela_kamera_median_s": [
+    1.8,
+    1.0,
+    1.5,
+    0.5
+   ],
+   "kamera": "vlevo nahoře, šířka 0,24–0,28 obrazu",
+   "text": "výjimečně jeden vtip velkým písmem",
+   "hudba_slyset_podil_casu": [
+    0.03,
+    0.04,
+    0.08,
+    0.02
+   ],
+   "hudba": "jen na začátku (do 0:31), na konci (6–12 s) a 4–6 s u vtipů, jinak žádná",
+   "svistu_za_min": [
+    0.32,
+    0.15,
+    0.15,
+    1.04
+   ],
+   "hra_stoji_na_miste": "88 z 89 snímků s viditelným menu hry",
+   "rozmazanych_prechodu": 0,
+   "prechody": "tvrdý střih; přiblížení je skokem"
+  }
+ },
+ "WedryLP": {
+  "popis": "Čistý let's play: kamera vpravo nahoře, reakce přes celou obrazovku ~1×/min, memy v okénku kamery, časové karty, bez hudebního podkladu, bez zpomalovaček.",
+  "style": "dynamic",
+  "refs": [
+   "",
+   "",
+   ""
+  ],
+  "options": {
+   "captions_mode": "off",
+   "effects": true,
+   "web_media": true,
+   "cold_open": true,
+   "music": false,
+   "music_where": "all",
+   "cam_x": 0.7,
+   "cam_y": 0.0,
+   "cam_w": 0.3,
+   "cam_border": false,
+   "genre": "auto"
+  },
+  "knobs": {
+   "react_every": 30,
+   "punch_per_min": 3.0,
+   "sfx_per_min": 2.5,
+   "meme_place": "cam",
+   "meme_gap": 60,
+   "card_inside": true,
+   "card_gap": 120,
+   "card_every": 600,
+   "max_shot": 16,
+   "pause": 0.45,
+   "share": 0.17,
+   "slowmo": false
+  },
+  "mereni": {
+   "zdroj": "8 videí, z toho 3 díly 7 Days to Die (2 h)",
+   "strihu_za_min_7dtd": [
+    8.9,
+    11.0,
+    12.8
+   ],
+   "zaber_median_s": 2.7,
+   "vlozky_za_min": [
+    1.0,
+    1.6
+   ],
+   "ticho": 0.01,
+   "hudba_u_vlozek": 0.47,
+   "kamera": [
+    0.75,
+    0.0,
+    1.0,
+    0.37
+   ],
+   "uvod": "teaser akce, reakce, logo hry, premisa (komentář diváka)",
+   "konec": "~30 s loučení na kameře, koncová obrazovka ~20 s"
+  },
+  "genre": "survival"
+ },
+ "Alkanhraje": {
+  "popis": "Fortnite gameplay: kamera vpravo uprostřed s rámečkem, reakce přes celou obrazovku jen výjimečně, znělky u vložek, hudba. (Zatím bez testu před/po.)",
+  "style": "dynamic",
+  "refs": [
+   "",
+   "",
+   ""
+  ],
+  "options": {
+   "captions_mode": "off",
+   "effects": true,
+   "web_media": true,
+   "cold_open": true,
+   "music": true,
+   "music_where": "all",
+   "cam_x": 0.67,
+   "cam_y": 0.33,
+   "cam_w": 0.3,
+   "cam_border": true,
+   "genre": "auto"
+  },
+  "knobs": {
+   "punch_per_min": 4.5,
+   "sfx_per_min": 6,
+   "react_every": 150,
+   "max_shot": 9,
+   "pause": 0.28,
+   "share": 0.17
+  },
+  "mereni": {
+   "zdroj": "5 videí (1,7 h)",
+   "strihu_za_min": 12.8,
+   "zaber_median_s": 2.1,
+   "vlozky_za_min": 1.07,
+   "ticho": 0.01,
+   "hudba_podil": 0.24,
+   "hudba_u_vlozek": 0.84,
+   "kamera": [
+    0.67,
+    0.33,
+    0.98,
+    0.58
+   ],
+   "poznamka": "videa s novinkami = animované grafiky + velká kamera, to program neumí"
+  },
+  "genre": "akce"
+ },
+ "SmusaGames – komedie": {
+  "popis": "Tvůj styl pro vtipné hry: rychlé jump cuty, časté ostré zoomy na detaily a obličeje postav, hudba pod hraním i u vložek, bez kamery.",
+  "style": "hyper",
+  "refs": [
+   "",
+   "",
+   ""
+  ],
+  "options": {
+   "captions_mode": "off",
+   "web_media": true,
+   "layout": "full",
+   "cam_border": false,
+   "effects": true,
+   "cold_open": true,
+   "music": true,
+   "music_where": "all",
+   "target_minutes": 20,
+   "genre": "auto"
+  },
+  "knobs": {
+   "punch_per_min": 8.0,
+   "sfx_per_min": 6,
+   "max_shot": 3.0,
+   "pause": 0.12,
+   "punch_d": 0.05,
+   "share": 0.33,
+   "slowmo": false
+  },
+  "mereni": {
+   "zdroj": "2 videa (Benzínka, ON SE VRÁTIL), 46 min",
+   "strihu_za_min": [
+    14.1,
+    25.4
+   ],
+   "zaber_median_s": [
+    1.3,
+    2.6
+   ],
+   "vlozky_za_min": 3.8,
+   "ticho": 0.001,
+   "hudba_podil": [
+    0.38,
+    0.65
+   ],
+   "hudba_u_vlozek": 0.86,
+   "poznamka": "Smusa sám má v ne-VR hrách kameru vlevo nahoře a přepíná na ni – bez kamery (přání uživatele) se nahrazuje zoomy"
+  },
+  "genre": "komedie"
+ },
+ "SmusaGames – horor": {
+  "popis": "Tvůj styl pro horory a atmosféru: dlouhé záběry skoro bez střihu, žádné zoomy ani vtipné zvuky, tichá hudba, bez kamery. Délku nastav na 0 (automaticky) – nechá ~90 % materiálu. Pozor: zatím stříhá víc než Smusa (chybí režim minimálního střihu).",
+  "style": "calm",
+  "refs": [
+   "",
+   "",
+   ""
+  ],
+  "options": {
+   "captions_mode": "off",
+   "web_media": true,
+   "layout": "full",
+   "cam_border": false,
+   "effects": true,
+   "cold_open": true,
+   "music": true,
+   "music_where": "all",
+   "target_minutes": 0,
+   "genre": "horor"
+  },
+  "knobs": {
+   "punch_per_min": 0.3,
+   "sfx_per_min": 1,
+   "max_shot": 30.0,
+   "pause": 4.0,
+   "meme_gap": 600,
+   "share": 0.9,
+   "longest": 5400,
+   "still": 0,
+   "slowmo": false
+  },
+  "mereni": {
+   "zdroj": "2 videa Amnesia VR, 68 min",
+   "strihu_za_min": [
+    1.16,
+    1.24
+   ],
+   "zaber_median_s": [
+    21.7,
+    28.2
+   ],
+   "vlozky_za_min": 0.05,
+   "ticho": [
+    0.002,
+    0.017
+   ],
+   "hudba_podil": [
+    0.16,
+    0.24
+   ]
+  },
+  "genre": "horor"
+ },
+ "SMii7Y – faceless": {
+  "popis": "Faceless styl SMii7Y (anglicky, CZ/SK funguje stejně): bez kamery, jump cuty na řeč a gameplay, skoro žádné ticho, žádné vložené memy – humor dělá střih, zvukové gagy a karty, hudba hlavně pod vložkami. Délku nech na 0 (automaticky).",
+  "style": "dynamic",
+  "refs": [
+   "",
+   "",
+   ""
+  ],
+  "options": {
+   "captions_mode": "off",
+   "web_media": true,
+   "layout": "full",
+   "cam_border": false,
+   "effects": true,
+   "cold_open": true,
+   "music": true,
+   "music_where": "all",
+   "target_minutes": 0,
+   "genre": "komedie"
+  },
+  "knobs": {
+   "punch_per_min": 2.0,
+   "sfx_per_min": 3.0,
+   "max_shot": 6.0,
+   "pause": 1.2,
+   "fill": 2.5,
+   "meme_gap": 180,
+   "card_gap": 90,
+   "share": 0.4,
+   "gap": 12,
+   "longest": 1950,
+   "slowmo": false
+  },
+  "mereni": {
+   "zdroj": "6 videí SMii7Y (2 h 48 min, HD, 17. 12.)",
+   "strihu_za_min": [
+    4.2,
+    12.4,
+    21.0
+   ],
+   "zaber_median_s": 2.8,
+   "vlozky_za_min": 0.42,
+   "karty_za_min": [
+    0.2,
+    0.85
+   ],
+   "memy_obrazky": 0,
+   "ticho": 0.0,
+   "hudba_podil": 0.22,
+   "hudba_u_vlozek": 0.72,
+   "kamera": null
+  },
+  "genre": "komedie"
+ }
+}

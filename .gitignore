@@ -1,0 +1,22 @@
+# Programy, AI modely, cache a projekty (desítky GB) – do gitu nepatří
+/data/
+
+# Hotová videa, exporty, testy kvality a stará záloha
+/export/
+/HOTOVE VIDEO/
+/srovnani kvality/
+/zaloha/
+*.mp4
+*.mkv
+*.mov
+*.zip
+
+# Python
+__pycache__/
+*.pyc
+
+# Místní nastavení Claude Code
+.claude/settings.local.json
+
+# Zlata sada = tvoje hodnoceni a momenty z tvych nahravek: jen u tebe, kamaradovi se neposila
+/analyza/zlata_sada/
