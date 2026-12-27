@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import ff
+from ..brain import picture
 from ..cut import timeline as T
 from ..cut.presets import RATE, REST, halves
 from ..paths import NO_WINDOW, read_json, replace, write_json
@@ -135,14 +136,29 @@ def _narrow(c):
 LOOK = {"slowmo": "eq=contrast=1.08:saturation=1.25", "freeze": "eq=saturation=1.35:contrast=1.1,vignette=PI/5"}
 
 
-def shot(c, i, w, h, src, a=None, shadow=None, since=0.0):
+def sources(c, takes):
+    """(the clip as it can be shown, (file, from, to) of its picture, the same of the camera over it when that is a file of its own)"""
+    take = takes.get(c.get("take")) or {}
+    main = c.get("path") or take["path"], c["src_in"], c["src_out"]
+    if c.get("shot") not in ("pip", "cam") or not take.get("cams"):
+        return c, main, None
+    at = picture.camera(take, *main[1:])
+    if not at:                                                  # the user made the clip longer than the camera was recorded
+        return {**c, "shot": "game"}, main, None
+    cam = at[0], at[2], at[2] + main[2] - main[1]
+    return (c, cam, None) if c["shot"] == "cam" else (c, main, cam)
+
+
+def shot(c, i, w, h, src, a=None, shadow=None, since=0.0, cam=None):
     """The filter of one clip: [src] → [v{i}], exactly c["frames"] frames. a: where it starts in an input shared with other clips;
-    shadow: (input, margin) of the camera window's shadow; since: only a later part of the clip, its motion has run for so long."""
+    shadow: (input, margin) of the camera window's shadow; since: only a later part of the clip, its motion has run for so long; cam: (src, a) of a
+    camera that is a file of its own."""
     n, kind = c["frames"], c.get("shot")
-    f = f"[{src}]" + (f"trim=start={a:.3f}:end={a + c['src_out'] - c['src_in'] + 0.2:.3f}," if a is not None else "")
-    f += f"trim=end_frame=1,loop=loop={n}:size=1,setpts=N/{FPS}/TB" if c["kind"] == "freeze" else f"setpts=(PTS-STARTPTS)/{c['speed']}"
+    begin = lambda src, a: (f"[{src}]" + (f"trim=start={a:.3f}:end={a + c['src_out'] - c['src_in'] + 0.2:.3f}," if a is not None else "") +
+                            (f"trim=end_frame=1,loop=loop={n}:size=1,setpts=N/{FPS}/TB" if c["kind"] == "freeze" else f"setpts=(PTS-STARTPTS)/{c['speed']}"))
+    f = begin(src, a)
     if kind == "pip":
-        f += f",split[g{i}][k{i}];[g{i}]null"
+        f = f"{begin(*cam)}[k{i}];{f}" if cam else f"{f},split[g{i}][k{i}];[g{i}]null"
     if kind:
         f += "," + _crop(c["cam_box"] if kind == "cam" else c["game_box"])
     move, still, (x, y) = camera(c["motion"], w, h), c["motion"].get("base", 1.0), c["motion"].get("at", (0.5, 0.5))
@@ -237,21 +253,21 @@ def _laid(rows, base, tw, th, w, h):
     return (maps, (x0, y0, x1, y1)) if x1 > x0 and y1 > y0 else None
 
 
-def swing(c, path, first, rows, w, h, folder, shadow=None, films=None):
+def swing(c, takes, first, rows, w, h, folder, shadow=None, films=None):
     """The file with the pictures of a clip from `first` on, moved as a whole the way rows say; beyond its edges it goes on mirrored, as in the presets.
     shadow: (file, margin) of its camera window's shadow; films: see film()."""
     n, since = min(-(-(len(rows) - 1) // STEPS), c["frames"] - first), first / FPS
-    part = T.part(c, since, since + n / FPS)
-    part["motion"] = {**c["motion"], "trans": None}
-    graph = shot(part, 0, w, h, "0:v", None, shadow and (1, shadow[1]), since) + ";[v0]scale=in_color_matrix=bt709:in_range=tv,format=bgr24[out]"
-    what = json.dumps([ff.key(path), part["src_in"], part["src_out"], graph, rows, w, h, "swing1"])
+    part, *read = sources(T.part(c, since, since + n / FPS), takes)
+    part["motion"], read = {**c["motion"], "trans": None}, [x for x in read if x]
+    graph = shot(part, 0, w, h, "0:v", None, shadow and (len(read), shadow[1]), since, ("1:v", None) if len(read) > 1 else None) + ";[v0]scale=in_color_matrix=bt709:in_range=tv,format=bgr24[out]"
+    what = json.dumps([*([ff.key(f), a, b] for f, a, b in read), graph, rows, w, h, "swing1"])
     out = Path(folder) / f"s_{hashlib.sha1(what.encode()).hexdigest()[:12]}.mp4"
 
     def make():
         import cv2
         if out.exists():
             return
-        raw = ff.run(["-v", "error", "-ss", f"{part['src_in']:.3f}", "-t", f"{part['src_out'] - part['src_in'] + 0.2:.3f}", "-i", path, *(["-i", shadow[0]] if shadow else []),
+        raw = ff.run(["-v", "error", *(y for f, a, b in read for y in ("-ss", f"{a:.3f}", "-t", f"{b - a + 0.2:.3f}", "-i", f)), *(["-i", shadow[0]] if shadow else []),
                       "-filter_complex", graph, "-map", "[out]", "-f", "rawvideo", "-"]).stdout
 
         def draw(i):
@@ -471,17 +487,23 @@ def piece(cs, tl, takes, w, h, font, fonts, folder, films=None):
     inputs, g, runs = [], [], []
     off, end = T.t0(cs[0]), T.t1(cs[-1])
     k = h / H
+    seen = [sources(c, takes) for c in cs]
+    cs, last = [c for c, *_ in seen], {}
     for i, c in enumerate(cs):                              # clips that go on in the recording are read once: each opening and way to the place costs seconds
-        path, still = c.get("path") or takes[c["take"]]["path"], c["kind"] == "freeze"
-        if runs and not still and runs[-1][0] == path and 0 <= round(c["src_in"] - runs[-1][2], 3) < NEXT:
-            runs[-1][2] = c["src_out"]
-            runs[-1][3].append(i)
-        else:
-            runs.append([path, c["src_in"], -1e9 if still else c["src_out"], [i]])
+        for name, what in zip((f"r{i}", f"c{i}"), seen[i][1:]):
+            if not what:
+                continue
+            (path, a, b), still, r = what, c["kind"] == "freeze", last.get(what[0])
+            if r and not still and 0 <= round(a - r[2], 3) < NEXT:
+                r[2] = b
+                r[3].append((name, a))
+            else:
+                last[path] = [path, a, -1e9 if still else b, [(name, a)]]
+                runs.append(last[path])
     shades, under = [], {}                                                               # under the camera windows, each size once
     for i, c in enumerate(cs):
         if c.get("shot") == "pip":
-            v, (x0, y0, x1, y1) = ff.probe(c.get("path") or takes[c["take"]]["path"])["video"], _narrow(c)
+            v, (x0, y0, x1, y1) = ff.probe((seen[i][2] or seen[i][1])[0])["video"], _narrow(c)
             b = 2 * max(2, int(4 * w / W)) if c["pip"].get("cam_border") else 0
             wide, high = _fit(v["w"] * (x1 - x0), v["h"] * (y1 - y0), w=max(2, int(w * c["pip"]["cam_w"]) // 2 * 2))
             wide, high = wide + b, high + b
@@ -489,11 +511,13 @@ def piece(cs, tl, takes, w, h, font, fonts, folder, films=None):
             f, m = shadowed(folder, k, (wide, high), None, (x <= 2, y <= 2, x + wide >= w - 2, y + high >= h - 2))
             shades += [f] * (f not in shades)
             under[i] = len(runs) + shades.index(f), m
-    for r, (path, a, b, ids) in enumerate(runs):
+    src = {}
+    for r, (path, a, b, who) in enumerate(runs):
         inputs += ["-ss", f"{a:.3f}", "-t", f"{max(0.0, b - a) + 0.2:.3f}", "-i", path]             # no Quick Sync decoding: it hung with ~10 inputs
-        if len(ids) > 1:
-            g.append(f"[{r}:v]split={len(ids)}" + "".join(f"[r{i}]" for i in ids))
-        g += [shot(cs[i], i, w, h, f"r{i}", cs[i]["src_in"] - a, under.get(i)) if len(ids) > 1 else shot(cs[i], i, w, h, f"{r}:v", None, under.get(i)) for i in ids]
+        if len(who) > 1:
+            g.append(f"[{r}:v]split={len(who)}" + "".join(f"[{name}]" for name, _ in who))
+        src.update({name: (name, at - a) if len(who) > 1 else (f"{r}:v", None) for name, at in who})
+    g += [shot(c, i, w, h, *src[f"r{i}"], under.get(i), cam=src.get(f"c{i}")) for i, c in enumerate(cs)]
     inputs += [y for f in shades for y in ("-i", f)]
     # whole pictures, not seconds: a third of a second was a millionth shorter here than in a move, which then came one picture late (a flash in the middle of a cut)
     whole = f"settb=1/{FPS},setpts"
@@ -508,7 +532,7 @@ def piece(cs, tl, takes, w, h, font, fonts, folder, films=None):
                 ways.append((0 if half else c["frames"] - (len(moves.get(name) or []) - 1) // STEPS, name))
         for first, name in ways:
             if name in moves and 0 <= first < c["frames"] - 1:
-                f = swing(c, c.get("path") or takes[c["take"]]["path"], first, moves[name], w, h, folder, (shades[under[i][0] - len(runs)], under[i][1]) if i in under else None, films)
+                f = swing(c, takes, first, moves[name], w, h, folder, (shades[under[i][0] - len(runs)], under[i][1]) if i in under else None, films)
                 inputs += ["-threads", 1, "-i", f]                                      # a few pictures: a decoder with eight threads would only take memory
                 g.append(f"[{n}:v]{whole}=N+{c['start'] - cs[0]['start'] + first}[p{n}];[{cur}][p{n}]overlay=eof_action=pass[o{n}]")
                 cur, n = f"o{n}", n + 1
@@ -564,9 +588,11 @@ def black(video):
 def _encode(jobs, progress, log, films):
     """Runs the missing pieces, two at once. One that fails is tried again alone (memory, a busy graphics card)."""
     todo, live, done, tried = [j for j in jobs if not j[0].exists()], [], 0, set()
-    total, at_once = len(todo), 2
+    total, at_once, every = len(todo), 2, sum(j[2] for j in jobs)
+    ready, per = every - sum(j[2] for j in todo), []                                         # frames; bytes of one in the finished pieces
     if total < len(jobs):
         log(f"Z minulého renderu použiju {len(jobs) - total} z {len(jobs)} hotových částí.")
+    progress(ready / every, "Vyrábím obraz")                                                 # the time left counts only the rest
     try:
         while todo or live:
             while todo and len(live) < at_once:
@@ -587,7 +613,8 @@ def _encode(jobs, progress, log, films):
                     err.seek(0)
                     write_json(job[0].with_suffix(".json"), _dark(err.read().decode("utf-8", "replace"), job[2]))
                     replace(part, job[0])
-                    done += 1
+                    done, ready = done + 1, ready + job[2]
+                    per.append(job[0].stat().st_size / job[2])
                 elif job[0] not in tried:
                     tried.add(job[0])
                     todo.insert(0, job)
@@ -597,7 +624,8 @@ def _encode(jobs, progress, log, films):
                     err.seek(0)
                     raise RuntimeError(f"Render části {jobs.index(job) + 1} selhal: {err.read().decode('utf-8', 'replace')[-800:].strip() or ('nemá všechny snímky' if p.returncode == 0 else 'bez hlášení')}")
                 err.close()
-            progress((len(jobs) - total + done) / len(jobs), f"Část {len(jobs) - total + done} z {len(jobs)}")
+            begun = sum(min(n, part.stat().st_size / per[-1]) for _, (_, _, n), part, _ in live if part.exists()) if per else 0
+            progress((ready + begun) / every, f"Část {len(jobs) - total + done} z {len(jobs)}")
     finally:
         for p, *_ in live:                                                              # stopped or failed: nothing stays running
             p.kill()

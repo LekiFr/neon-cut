@@ -52,7 +52,7 @@ def find(scenes, units, takes, sounds, images, videos, want, style, progress):
     todo = sorted(todo, key=lambda u: -scene[u["id"]].get("value", scene[u["id"]]["score"]))[:min(MAX_MOMENTS, max(12, round(LOOKS * want)))]
     cat, strong = templates(images), []
     for k, u in enumerate(todo):
-        progress(0.4 * k / len(todo), f"Hledám memy {k + 1} z {len(todo)}: {u['text'][:50]}")
+        progress(0.7 * k / len(todo), f"Hledám memy {k + 1} z {len(todo)}: {u['text'][:50]}")
         s, i = scene[u["id"]], pos[u["id"]]
         events = [e for e, (w, _, _) in RX.items() if w.search(u["text"])]
         seen = [] if events else shown(takes[u["take"]], u)   # the words say nothing: what is written on the screen?
@@ -80,7 +80,7 @@ def find(scenes, units, takes, sounds, images, videos, want, style, progress):
         strong.append((power, u, s))
     done, spread = [], []
     for k, (power, u, s) in enumerate(sorted(strong, key=lambda x: -x[0])):
-        progress(0.4 + 0.6 * k / len(strong), f"Vybírám memy {k + 1} z {len(strong)}: {u['text'][:50]}")
+        progress(0.7 + 0.3 * k / len(strong), f"Vybírám memy {k + 1} z {len(strong)}: {u['text'][:50]}")
         if len(spread) >= SPARE * want or len(done) >= 3 * SPARE * want:
             break
         if any(t == u["take"] and abs(u["e"] - e) < NEAR for t, e in done):

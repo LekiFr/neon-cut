@@ -32,7 +32,7 @@ DEFAULTS = {
     "glossary": "",                                                # "wrench = vreňč*, vrench": names and game words the transcript writes by ear
     "captions_mode": "off",                                        # off | punch | full
     "web_media": True, "effects": True, "music": True, "music_where": "all", "safe_music": False, "cold_open": True,
-    "layout": "auto",                                              # auto | full | cam_left | cam_right | cam_top | cam_bottom
+    "layout": "auto",                                              # auto | full (no camera) | corner | half (which one is found) | cam_left … (the user says which) | own (a file of its own)
     "cam_x": 0.0125, "cam_y": 0.022, "cam_w": 0.30, "cam_border": False,
     "bitrate": "30000cbr", "res": 1080, "encoder": "auto",
     "refs": ["", "", ""], "ref_mode": "niche",                     # videos whose editing pace is copied
@@ -40,7 +40,7 @@ DEFAULTS = {
 }
 CAM_SIDES = 0.05                 # the camera window over the game loses this share of its width on the left and on the right, the height stays (the owner: "so that it is not that wide")
 CHOICES = {"players": {"one", "more"}, "genre": {"auto", "akce", "komedie", "survival", "simulator", "horor", "pribeh"}, "style": set(STYLES), "language": {"cs", "sk", "en", "auto"}, "captions_mode": {"off", "punch", "full"}, "music_where": {"all", "ends"},
-           "layout": {"auto", "full", "cam_left", "cam_right", "cam_top", "cam_bottom"}, "res": {1080, 1440},
+           "layout": {"auto", "full", "corner", "half", "cam_left", "cam_right", "cam_top", "cam_bottom", "own"}, "res": {1080, 1440},
            "encoder": {"auto", "qsv", "amf", "nvenc", "x264"}, "ref_mode": {"niche", "creator"}, "bitrate": {"30000cbr", "30000", "auto"}}
 LIMITS = {"target_minutes": (0, 240), "cam_x": (0, 0.95), "cam_y": (0, 0.95), "cam_w": (0.08, 0.9), "trial_minutes": (0, 600)}
 FILE, GLOSSARIES, OWN = DATA / "settings5.json", DATA / "slovnicky5.json", DATA / "kanaly5.json"

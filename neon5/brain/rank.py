@@ -9,6 +9,7 @@ import subprocess
 
 import numpy as np
 
+from .. import ff
 from ..ff import cached
 from ..paths import MODELS, NO_WINDOW, PKG, ffmpeg, read_json
 
@@ -34,14 +35,14 @@ def _smooth(v, k):
 def hear(path):
     """What laughter and shouting there is in the recording: a row of LAUGH + SHOUT each 0.48 s, or None without the model.
     Read as a stream, so hours of footage take no memory; two hours take about a minute."""
-    f = cached(path, "ears1.npy")
+    f = cached(path, f"ears1{ff.mark(ff.tracks(path))}.npy")
     if f.exists():
         return np.load(f)
     if not EARS.exists():
         return None
     import onnxruntime
     ears = onnxruntime.InferenceSession(str(EARS), providers=["CPUExecutionProvider"])
-    p = subprocess.Popen([ffmpeg(), "-v", "error", "-nostdin", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+    p = subprocess.Popen([ffmpeg(), "-v", "error", "-nostdin", "-i", str(path), *ff.sound_args(path), "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
                          stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
     out, rest = [], np.zeros(0, np.float32)
     try:

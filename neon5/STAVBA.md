@@ -170,6 +170,21 @@ Přepis od základu (zadání 21. 12. 2026). Ve srovnání s lidským střihem s
     prvním výkřikem do 2,5 s po posledním (výkřiky do 9 s od sebe jsou jedna) a co řekne hned potom, ji potřebuje. V jednom záznamu byly nejsilnější moment čtyři výkřiky
     beze slov; výběr ho měl za hluché místo a zahodil. Změřeno bez AI: ten záznam (76 min) 2 události, výběr se změní o 17 s a moment je ve videu; 7 Days to Die (142 min) 4 události,
     výběr se změní o 20 s. Proti střihům lidí na devíti streamech jednoho hráče nic nezměnilo (shoda 0,3113 → 0,3120, rozdíl +0,0008 ± 0,0011, 11 událostí), neškodí ani tam.
+54. **Zbývající čas podle počítače** (`jobs.Clock`), na přání uživatele: „aby odpočet ukazoval reálný zbývající čas, ať už běží na jakémkoliv PC… podle výkonu PC se ten odpočet
+    od začátku přizpůsobí“. `COST` říká, kolik vteřin která část potřebuje na i3-N305; počítač má ke každé části poměr. Než tu část poprvé dodělá, poměr je z dvouvteřinové
+    zkoušky výkonu (`jobs.test`: násobení matic pro neuronové sítě, x264 pro video) a z toho, jak si vedly podobné části; potom medián z posledních pěti běhů. Běžící část svůj
+    poměr opravuje při každém hlášení. Každá část proto musí hlásit postup od 0 do 1 rovnoměrně, být v plánu a mít řádek v `COST` (hlídá test).
+    Dřív se počítalo s rychlostí i3-N305, na počítači aspoň 5× rychlejším se to nikdy neopravilo a 6 minut záznamu mělo trvat 6 minut místo 17.
+55. **Všechny zvukové stopy** (`ff.tracks`): OBS nahrává mikrofon, hru a kamarády každého na vlastní stopu, často ještě jednu se vším. Dřív se brala jen první a druhému editorovi
+    zbyl ve videu jen jeho hlas. Míchají se všechny, které nejsou obsažené v jiné: stopa je směs, když se dá složit z ostatních s kladnými podíly (nejmenší čtverce na 2 minutách
+    z celého záznamu). Přepisuje se ze stop, kde se mluví (`speech.voice_tracks`), směs jen když někdo na vlastní stopě není. Vyzkoušeno na deseti rozloženích. `ff.audio`, `ff.Track`
+    i filtry (`ff.heard`) berou celý zvuk samy, nikdo nemá sahat na `0:a:0`. V Premiere má každá stopa svoji (číslo stopy, ne kanálu, tak to zapisuje Premiere sám).
+56. **Webka ve vlastním souboru** (`brain/pairs.py`), na přání uživatele „potřebuju, aby to program poznal sám“. Webka má ve většině okamžiků velký obličej a obraz se skoro nehýbe
+    (0,94 a 4 stupně šedi proti 0 a 37–51 u her), pomůže i jméno složky. Ke které hře patří a o kolik začala jinde, řekne zvuk: jak hlas nabíhá, 100× za vteřinu, přes celé záznamy;
+    pak se posun dorovná na milisekundy a změří se, o kolik jdou jedny hodiny rychleji. Zkouška se známým posunem 3,217 s, cizím mikrofonem a ozvěnou: 3,218 s. Bez společného zvuku se
+    srovná podle času nahrání a řekne to. Je-li hlas jen ve webce, přidá se ke hře jako další stopa. Nic se nepřekóduje: `take["cams"]` a `picture.camera(take, od, do)` řeknou, ze
+    kterého souboru a času kameru číst; kdo chce obraz kamery, ptá se tam (render, Shorts, náhledovky, Premiere, obličej). Kde webka záběr nepokrývá, je vidět jen hra.
+57. **Kde je kamera** jedním tlačítkem: poznat sám, bez kamery, v rohu, vedle hry, zvlášť (`layout`: auto, full, corner, half, own). Půlka se vybírá, jen když je kamera vedle hry.
 
 ## Časová osa
 ```

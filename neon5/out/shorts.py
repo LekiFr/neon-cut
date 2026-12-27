@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 from .. import ff
-from ..brain import llm, speech
+from ..brain import llm, picture, speech
 from ..brain.judge import language
 from ..brain.scenes import plain
 from ..cut.cutter import Words
@@ -123,10 +123,11 @@ def best(p, n, progress, scenes=None, taken=()):
     if o["local_ai"] and llm.start(p.log):
         good = speller(st["units"], language(o))
         for k, c in enumerate(cs):
-            progress(k / len(cs), f"Vybírám momenty {k + 1} z {len(cs)}")
+            progress(0.3 * k / len(cs), f"Vybírám momenty {k + 1} z {len(cs)}")
             text = "Úsek z gaming videa (přepis řeči hráče):\n" + " ".join(by[i]["text"] for i in c["units"])[:1200]
             c["score"] = round(0.5 * c["score"] + 0.5 * llm.share(llm.yes(text, VIRAL)), 3)
-        for c in sorted(cs, key=lambda c: -c["score"])[:n]:
+        for k, c in enumerate(sorted(cs, key=lambda c: -c["score"])[:n]):
+            progress(0.3 + 0.7 * k / n, "Vymýšlím názvy")
             text = "Úsek z gaming videa (přepis řeči hráče):\n" + " ".join(by[i]["text"] for i in c["units"])[:1200]
             t = quote([by[i] for i in c["units"]], 7, QUOTE.format("název klipu"), good) or llm.ask(text, f"Napiš krátký chytlavý název klipu (max 6 slov) {language(o)}, pravdivý, bez emoji a bez uvozovek.", TITLE_SHAPE, 40).get("t")
             if t and len(t) > 3 and not FOREIGN.search(t):
@@ -181,14 +182,17 @@ def make_one(clip, take, by, words, out, opts, folder):
     inputs, g = [], []
     fill = lambda w, h: f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
     for i, (a, b) in enumerate(segs):
+        k, cam = inputs.count("-i"), picture.camera(take, a, b)
         inputs += ["-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", take["path"]]
-        if lay.get("cam"):
-            v = (f"[{i}:v]split[c{i}][g{i}];[c{i}]{_crop(lay['cam'])},{fill(W, CAM_H)},setsar=1[x{i}];[g{i}]{_crop(lay['game'])},{fill(W, H - CAM_H)},setsar=1[y{i}];"
-                 f"[x{i}][y{i}]vstack")
+        if cam:
+            own = cam[0] != take["path"]                            # a file of its own
+            inputs += ["-ss", f"{cam[2]:.3f}", "-t", f"{b - a:.3f}", "-i", cam[0]] if own else []
+            v = ((f"[{k + 1}:v]null[c{i}];[{k}:v]null[g{i}];" if own else f"[{k}:v]split[c{i}][g{i}];") +
+                 f"[c{i}]{_crop(cam[1])},{fill(W, CAM_H)},setsar=1,fps={FPS}[x{i}];[g{i}]{_crop(lay['game'])},{fill(W, H - CAM_H)},setsar=1,fps={FPS}[y{i}];[x{i}][y{i}]vstack")
         else:
-            v = (f"[{i}:v]split[c{i}][g{i}];[c{i}]{fill(W, H)},boxblur=24:2,eq=brightness=-0.12[x{i}];[g{i}]scale={W}:-2[y{i}];[x{i}][y{i}]overlay=0:(H-h)/2-120")
+            v = (f"[{k}:v]split[c{i}][g{i}];[c{i}]{fill(W, H)},boxblur=24:2,eq=brightness=-0.12[x{i}];[g{i}]scale={W}:-2[y{i}];[x{i}][y{i}]overlay=0:(H-h)/2-120")
         d = b - a
-        g.append(f"{v},fps={FPS},setsar=1,format=yuv420p,trim=duration={d:.3f},setpts=PTS-STARTPTS[v{i}];[{i}:a]aresample=48000,apad,atrim=duration={d:.3f},"
+        g.append(f"{v},fps={FPS},setsar=1,format=yuv420p,trim=duration={d:.3f},setpts=PTS-STARTPTS[v{i}];{ff.heard(take['path'], k)}aresample=48000,apad,atrim=duration={d:.3f},"
                  f"asetpts=PTS-STARTPTS,afade=t=in:d=0.02,afade=t=out:st={max(0.0, d - 0.03):.3f}:d=0.03[a{i}]")
     n = len(segs)
     g.append("".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[v][a]")
@@ -204,13 +208,13 @@ def make_one(clip, take, by, words, out, opts, folder):
 
 def make(p, progress, n=4):
     st, o = p.state, p.options()
-    clips = best(p, n, lambda f, m: progress(0.3 * f, m))
+    clips = best(p, n, lambda f, m: progress(0.4 * f, m))
     llm.stop()                                                      # its memory is needed for the render
     by, takes = {u["id"]: u for u in st["units"]}, {t["id"]: t for t in st["takes"]}
     game = " #fortnite" if any((t.get("layout") or {}).get("game_name") == "fortnite" for t in st["takes"]) else ""
     words, out = Words(st["units"], {i: speech.voice(t["path"], now=False) for i, t in takes.items()}), []
     for k, c in enumerate(clips, 1):
-        progress(0.3 + 0.7 * (k - 1) / len(clips), f"Short {k} z {len(clips)}: {c['title'] or 'moment'}")
+        progress(0.4 + 0.6 * (k - 1) / len(clips), f"Short {k} z {len(clips)}: {c['title'] or 'moment'}")
         text = " ".join(by[i]["text"] for i in c["units"])
         d = make_one(c, takes[c["take"]], by, words, p.dir / f"short_{k}.mp4", o, p.dir / "shorts_work")
         out.append({"file": f"short_{k}.mp4", "made": int(time.time()), "title": c["title"], "dur": round(d, 1), "at": c["a"], "text": text[:300],

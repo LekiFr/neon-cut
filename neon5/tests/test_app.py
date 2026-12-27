@@ -2,6 +2,7 @@
 import copy
 import http.server
 import json
+import os
 import re
 import socket
 import threading
@@ -18,7 +19,7 @@ from neon5 import fetch, ff, importer, jobs, learn, pipeline, server, settings
 from neon5.brain import choose, rank, scenes
 from neon5.cut import cutter, director, edits
 from neon5.cut import timeline as T
-from neon5.out import premiere, publish
+from neon5.out import mix, premiere, publish
 from neon5.paths import DATA, SHARED, desktop, mmss, replace
 from neon5.store import Project
 
@@ -1219,3 +1220,246 @@ def test_picture_left_in_halves():
     corner[:, :49, :86] = other[:, :49, :86]
     see = lambda f: picture._halves(f.astype(np.float32), whole=True)
     assert see(half) == ("split_v", 0.5) and see(corner) is None and see(game) is None
+
+
+def _pair_of_files():
+    """(one wide recording, the game with three sound tracks, the webcam started 1.2 s sooner and ended sooner): the same pictures in both"""
+    d = fake.DIR / "dvojice"
+    wide, game, cam = d / "siroky.mp4", d / "Gameplay" / "hra.mp4", d / "Webka" / "kamera.mp4"
+    if not cam.exists():
+        for f in (game, cam):
+            f.parent.mkdir(parents=True, exist_ok=True)
+        face, play, code = "testsrc=s=320x180:r=30", "testsrc2=s=320x180:r=30", ["-c:v", "libx264", "-preset", "ultrafast", "-crf", 10]
+        tones = [x for f in (300, 700, 1500) for x in ("-f", "lavfi", "-i", f"sine=f={f}:r=48000")]
+        ff.run(["-f", "lavfi", "-i", f"{face},trim=start=1.2,setpts=PTS-STARTPTS", "-f", "lavfi", "-i", play, *tones, "-filter_complex", "[0:v][1:v]hstack[v]", "-map", "[v]", "-map", "2:a", "-t", 20, *code, "-y", wide])
+        ff.run(["-f", "lavfi", "-i", play, *tones, "-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3:a", "-t", 20, *code, "-y", game])
+        ff.run(["-f", "lavfi", "-i", face, "-t", 18, *code, "-y", cam])
+    one = {"id": "t00", "path": str(wide), "name": wide.name, "duration": 20.0, "layout": {"type": "split_v", "cam": [0, 0, 0.5, 1], "game": [0.5, 0, 1, 1], "game_name": "other"}}
+    two = {"id": "t00", "path": str(game), "name": game.name, "duration": 20.0, "layout": {"type": "own", "cam": [0.0, 0.0, 1.0, 1.0], "game": [0.0, 0.0, 1.0, 1.0], "game_name": "other"},
+           "cams": [{"path": str(cam), "shift": 1.2, "rate": 1.0, "duration": 18.0, "w": 320, "h": 180}]}
+    return one, two
+
+
+def _cut_of(take, shots):
+    tl = T.empty()
+    for a, b, what, motion in shots:
+        c = T.clip(tl, "t00", a, b, "s", jump=True)
+        c.update(shot=what, cam_box=take["layout"]["cam"], game_box=take["layout"]["game"], pip=director.window(fake.options()))
+        c["motion"].update(motion)
+    T.place(tl)
+    return tl
+
+
+def test_a_camera_in_a_file_of_its_own_looks_the_same():
+    """Another editor records the webcam and the game apart: the program showed one after the other. A picture later would be a voice beside the lips."""
+    from neon5.out import render
+    shots, films = [(2, 4, "pip", {}), (4, 5, "cam", {"base": 1.3, "at": [0.4, 0.4]}), (5, 6, "pip", {"fright": [{"t": 0.3, "d": 0.4}]}), (12, 13, "game", {}), (16, 18, "pip", {})], []
+    for name, take in zip(("jeden", "dva"), _pair_of_files()):
+        tl, out, snd = _cut_of(take, shots), fake.DIR / f"kamera_{name}.mp4", fake.DIR / f"kamera_{name}.f32"
+        mix.mix(tl, [take], snd, lambda *a: None)
+        render.render(tl, [take], fake.options(bitrate="auto"), {}, fake.DIR / f"kamera_{name}", snd, out, lambda *a: None, lambda *a: None, True)
+        films.append(np.frombuffer(ff.run(["-i", out, "-vf", "scale=160:90,format=gray", "-f", "rawvideo", "-"]).stdout, np.uint8).reshape(-1, 90, 160).astype(int))
+    a, b = films
+    off = lambda x, y: np.abs(x - y).mean((1, 2))
+    assert len(a) == len(b) == 210 and off(a[:150], b[:150]).max() < 3, off(a[:150], b[:150]).max()
+    assert off(a[1:60], b[:59]).mean() > 2 * off(a[:60], b[:60]).mean(), "posun o jediný snímek by byl vidět"
+    assert off(a[150:], b[150:]).min() > 3, "webka skončila dřív než tenhle záběr: jen hra, ne zmrzlá kamera"
+
+
+def test_shorts_and_premiere_know_both_files():
+    from xml.etree import ElementTree
+
+    from neon5.cut.cutter import Words
+    from neon5.out import shorts
+    pair, seen = _pair_of_files(), []
+    us = [{"id": "u0", "take": "t00", "s": 3.0, "e": 5.0, "text": "tohle je věta", "words": [{"w": w, "s": 3 + k * 0.5, "e": 3.4 + k * 0.5, "p": 0.9} for k, w in enumerate("tohle je věta".split())]}]
+    for name, take in zip(("jeden", "dva"), pair):
+        out = fake.DIR / f"short_{name}.mp4"
+        shorts.make_one({"units": ["u0"], "take": "t00", "a": 3, "b": 5, "title": "x"}, take, {"u0": us[0]}, Words(us, {"t00": None}), out, fake.options(bitrate="auto"), fake.DIR / f"short_{name}")
+        seen.append(np.frombuffer(ff.run(["-i", out, "-vf", "scale=90:160,format=gray", "-f", "rawvideo", "-"]).stdout, np.uint8).reshape(-1, 160, 90).astype(int))
+    assert len(seen[0]) == len(seen[1]) and np.abs(seen[0] - seen[1]).mean((1, 2)).max() < 2
+    take = pair[1]
+    tl = _cut_of(take, [(2, 4, "pip", {}), (4, 5, "cam", {}), (5, 6, "game", {})])
+    with mock.patch.object(ff, "known", lambda f, name, *a, real=ff.known: [0] if name == "voices1.json" else real(f, name, *a)):
+        f, more = premiere.project(tl, [take], {}, "dvojice", fake.DIR / "premiere dvojice", native=True)
+    x = ElementTree.fromstring(f.read_text("utf-8").split("\n", 2)[2])
+    video, audio = ([t.findall("clipitem") for t in x.findall(f".//sequence/media/{m}/track")] for m in ("video", "audio"))
+    names = {f.get("id"): f.findtext("name") for f in x.iter("file") if f.findtext("name")}
+    what = lambda c: (names[c.find("file").get("id")], int(c.findtext("in")))
+    assert [what(c) for c in video[0]] == [("hra.mp4", 60), ("kamera.mp4", 156), ("hra.mp4", 150)] and [what(c) for c in video[1]] == [("kamera.mp4", 96)], "webka začala o 1,2 s dřív"
+    assert [[(what(c)[0], c.findtext("sourcetrack/trackindex")) for c in t] for t in audio if t] == [[("hra.mp4", str(k))] * 3 for k in (1, 2, 3)], "každá zvuková stopa má v Premiere svoji"
+    assert more["sounds"] == ["Hlas", "Zvuk hry", "Zvuk hry 2"], more["sounds"]
+    assert len(next(f for f in x.iter("file") if f.findtext("name") == "hra.mp4").findall("media/audio")) == 3
+
+
+def test_every_sound_track_is_heard_once():
+    """An editor's video had only his voice: OBS had the game on another track and the program took the first one."""
+    from neon5.brain import speech
+    _, take = _pair_of_files()
+    f, rms = take["path"], lambda x: float(np.sqrt((x * x).mean()))
+    alone = [ff.audio(f, 48000, 3, 2, 2, only=[k]) for k in range(3)]
+    n = min(map(len, alone))
+    assert ff.tracks(f) == [0, 1, 2] and rms(ff.audio(f, 48000, 3, 2, 2)[:n] - sum(x[:n] for x in alone)) < 1e-4
+    assert abs(rms(ff.Track(f, 48000).read(3, 2)) / rms(sum(x[:n] for x in alone)) - 1) < 0.02
+    rnd = np.random.default_rng(3)
+    mic, game, friend = (rnd.normal(0, 0.1, 200000) * np.repeat(rnd.random(100) > quiet, 2000) for quiet in (0.4, 0.0, 0.8))
+    for what, want in (((mic, game), [set(), set()]), ((mic + game, mic, game), [{1, 2}, set(), set()]), ((mic, mic, game), [{1}, {0}, set()]),
+                       ((mic + game, mic), [{1}, set()]), ((mic, game, friend, mic + game + friend), [set(), set(), set(), {0, 1, 2}]), ((mic, 0 * mic), [set(), set()])):
+        assert ff.inside(np.array(what)) == want, (ff.inside(np.array(what)), want)
+    talk = {"mic": 100.0, "game": 4.0, "friend": 40.0, "all": 125.0}
+    for names, want in ((("mic", "game", "friend"), [0, 2]), (("all", "mic", "game"), [0]), (("game", "mic"), [1])):
+        rows = {"mic": mic, "game": game, "friend": friend, "all": mic + game + friend}
+        x = np.array([rows[k] for k in names])
+        said = lambda y: next((talk[k] for k in names if np.array_equal(y, rows[k])), 135.0 if "friend" in names else 100.0)
+        with mock.patch.object(speech.ff, "probe", lambda p: {"audio_streams": len(names)}), mock.patch.object(speech.ff, "known", lambda *a: None), mock.patch.object(speech.ff, "cached", lambda *a: Path("x")), \
+                mock.patch.object(speech.ff, "taste", lambda *a: x), mock.patch.object(speech, "_talk_seconds", said), mock.patch.object(speech, "write_json", lambda *a: None):
+            assert speech.voice_tracks("x") == want, (names, speech.voice_tracks("x"))
+
+
+def test_a_webcam_finds_its_game():
+    """Nobody is asked anything: a face and a still picture make a webcam, the same voices tell which game it belongs to and by how much it started sooner."""
+    from neon5.brain import pairs
+    rnd = np.random.default_rng(5)
+    voice, other = (np.maximum(0, rnd.normal(0, 1, 60000)) ** 3 for _ in range(2))
+    late, soon = pairs.shift(voice, np.r_[rnd.random(1234), voice[:40000]] + 2 * rnd.random(41234)), pairs.shift(voice, voice[777:50000])
+    assert abs(late[0] - 12.34) < 0.011 and abs(soon[0] + 7.77) < 0.011 and late[1] > pairs.SURE and late[1] > pairs.ALONE * late[2], (late, soon)
+    s, z, near = pairs.shift(voice, other)
+    assert z < pairs.SURE or z < pairs.ALONE * near, "cizí zvuk"                 # an introduction recorded with the webcam alone, before the game
+    video = lambda name, minutes: {"id": name, "path": name, "name": Path(name).name, "duration": minutes * 60.0}
+    looks = {"a/cam1.mp4": (0.9, 4.0), "b/hra1.mp4": (0.0, 40.0), "b/hra2.mp4": (0.1, 35.0), "a/jine.mp4": (0.8, 6.0)}
+    beats = {"a/cam1.mp4": voice[500:50000], "b/hra1.mp4": other, "b/hra2.mp4": voice, "a/jine.mp4": rnd.random(60000)}
+    probe = lambda p: {"duration": 600.0, "audio_streams": 1, "video": {"w": 1280, "h": 720}}
+    said = []
+    with mock.patch.object(pairs, "look", lambda p: looks[p]), mock.patch.object(pairs, "beat", lambda p, *a: beats[p]), mock.patch.object(pairs, "exact", lambda g, c, s: (s, 1.0)), \
+            mock.patch.object(pairs.ff, "probe", probe), mock.patch.object(pairs, "_by_time", lambda g, c: (0.0, 1.0)), mock.patch.object(pairs, "_talk", lambda f: 90.0):
+        got = pairs.join([video(x, 10) for x in looks], log=lambda m, *a: said.append(m))
+        assert [(t["id"], t["path"], [(c["path"], round(c["shift"], 1)) for c in t.get("cams", [])]) for t in got] == \
+            [("t00", "b/hra1.mp4", []), ("t01", "b/hra2.mp4", [("a/cam1.mp4", -5.0)]), ("t02", "a/jine.mp4", [])], (got, said)
+        assert [t["path"] for t in pairs.join([video(x, 10) for x in looks], "full")] == ["b/hra1.mp4", "b/hra2.mp4"], "bez kamery"
+        parts = [video(x, 10) for x in ("b/hra1.mp4", "b/hra2.mp4")]
+        assert pairs.join(parts) == parts and pairs.join([video("a/cam1.mp4", 10), *parts], "half")[0]["path"] == "a/cam1.mp4", "díly jednoho záznamu zůstanou, jak jsou"
+
+
+def test_the_voice_may_be_only_in_the_webcam():
+    """The game recorded without the microphone: his voice comes from the webcam, at the moment he said it."""
+    from neon5.brain import pairs
+    d = fake.DIR / "hlas"
+    d.mkdir(exist_ok=True)
+    ff.run(["-f", "lavfi", "-i", "testsrc2=s=320x180:r=30", "-f", "lavfi", "-i", "sine=f=300:r=48000", "-t", 12, "-c:v", "libx264", "-preset", "ultrafast", "-y", d / "hra.mp4"])
+    ff.run(["-f", "lavfi", "-i", "testsrc=s=320x180:r=30", "-f", "lavfi", "-i", "sine=f=1000:r=48000", "-af", "volume=0:enable='not(between(t,6,7))'", "-t", 11, "-c:v", "libx264", "-preset", "ultrafast", "-y", d / "webka.mp4"])
+    for k, (s, want) in enumerate(((1.5, 4.5), (-2.0, 8.0))):               # the webcam was started sooner, later
+        f = pairs.with_voice(str(d / "hra.mp4"), str(d / "webka.mp4"), s, 1.0, d / str(k))
+        assert ff.probe(f)["audio_streams"] == 2 and abs(ff.probe(f)["duration"] - 12) < 0.1 and ff.pictures(f) == 360, ff.probe(f)
+        loud = np.flatnonzero(np.abs(ff.audio(f, 8000, only=[1])) > 0.05) / 8000
+        assert abs(loud[0] - want) < 0.03 and abs(loud[-1] - want - 1) < 0.03, (s, loud[0], loud[-1])
+    talk = {"hra.mp4": 2.0, "webka.mp4": 90.0}
+    videos, said = [{"id": n, "path": str(d / n), "name": n, "duration": 12.0} for n in talk], []
+    with mock.patch.object(pairs, "webcam", lambda f: "webka" in f), mock.patch.object(pairs, "beat", lambda *a: np.zeros(0)), mock.patch.object(pairs, "_talk", lambda f: talk.get(Path(f).name, 90.0)):
+        (got,) = pairs.join(videos, log=lambda m, *a: said.append(m), folder=d / "spolu")
+        assert got["path"].endswith("hra s hlasem.mp4") and got["name"] == "hra.mp4" and any("beru ho z webky" in m for m in said), (got, said)
+        talk["hra.mp4"] = 80.0
+        assert pairs.join(videos, folder=d / "spolu")[0]["path"] == str(d / "hra.mp4"), "hlas ve hře je"
+
+
+def test_folders_with_a_webcam_and_a_game():
+    """An editor chose a folder with only "Webka" and "Gameplay" in it and read that there is no video."""
+    top, said = Path(_pair_of_files()[1]["path"]).parent.parent, []
+    (top / "siroky.mp4").replace(fake.DIR / "siroky_stranou.mp4")
+    game, cam, now = top / "Gameplay" / "hra.mp4", top / "Webka" / "kamera.mp4", time.time()
+    os.utime(game, (now, now))
+    os.utime(cam, (now - 3.2, now - 3.2))                                       # 18 s long and finished 3.2 s before the 20 s of the game: started 1.2 s sooner
+    empty = fake.DIR / "jen hudba"
+    empty.mkdir(exist_ok=True)
+    (empty / "pisen.mp3").write_bytes(b"")
+    p = lambda f: mock.Mock(dir=fake.DIR / "slozky", state={"footage": str(f)}, step=lambda n, i, make: make(), log=lambda m, *a: said.append(m))
+    why = lambda f, choice: next((str(e) for e in [_error(pipeline.recordings, p(f), mock.Mock(), choice)] if e), None)
+    try:
+        with mock.patch.object(pipeline.pairs, "webcam", lambda f: "Webka" in f):
+            got = pipeline.recordings(p(top), mock.Mock(), "auto")                # the webcam has no sound, but both were made at one time
+            assert [t["name"] for t in got] == ["hra.mp4"] and [Path(c["path"]).name for c in got[0]["cams"]] == ["kamera.mp4"] and any("nemá se hrou společný zvuk" in m for m in said), (got, said)
+            assert got[0]["cams"][0]["shift"] == 1.2
+            os.utime(cam, (now, now))
+            assert "cams" not in pipeline.recordings(p(top), mock.Mock(), "auto")[0] and "vyber u kamery „Zvlášť“" in said[-1] and pipeline.recordings(p(top), mock.Mock(), "own")[0]["cams"], "zkopírované soubory mají stejný čas, věří se jim, jen když to uživatel řekne"
+            assert "cams" not in pipeline.recordings(p(top), mock.Mock(), "full")[0]
+        with mock.patch.object(pipeline.pairs, "webcam", lambda f: False):
+            assert "víc složkách: Gameplay, Webka" in why(top, "auto")
+        assert "jen jedno" in why(top / "Gameplay", "own") and "Není tu žádné video" in why(empty, "auto")
+    finally:
+        (fake.DIR / "siroky_stranou.mp4").replace(top / "siroky.mp4")
+
+
+def _error(fn, *a):
+    try:
+        fn(*a)
+    except ValueError as e:
+        return e
+
+
+def _countdown(pc, power, took=None, takes=(60.0,), stages=("speech", "sound", "picture"), cached=()):
+    """A whole job on a pretended PC. pc: {kind: how many times slower it really is than the i3-N305}, power: what its short test said.
+    → [(share of the job that has passed, what the countdown shows, what really is left)], what the PC remembers afterwards"""
+    now, mine = [1000.0], {"pc": "x", "power": power, "took": took or {}}
+    with mock.patch.object(jobs.time, "time", lambda: now[0]), mock.patch.object(jobs, "known", lambda: mine), mock.patch.object(jobs, "write_json", lambda *a: None):
+        clock, shown = jobs.Clock([(k, m) for m in takes for k in stages]), []
+        for n, m in enumerate(takes):
+            for k in stages:
+                head, base, per, kind = jobs.COST[k]
+                shown.append((now[0], clock.update(k, 0.0)))
+                now[0] += 0.05 if k in cached else head * pc[kind]
+                for i in range(1, 101 if k not in cached else 1):
+                    now[0] += (base + per * m) * pc[kind] / 100
+                    shown.append((now[0], clock.update(k, i / 100)))
+        clock.learn()
+    end = now[0]
+    return [((t - 1000) / (end - 1000), s, end - t) for t, s in shown], mine["took"]
+
+
+def _off(shown, since=0.0, until=0.9):
+    """The biggest mistake of the countdown in that part of the job, as a share of the whole."""
+    whole = shown[0][2]
+    return max(abs(s - left) / whole for x, s, left in shown if since <= x <= until)
+
+
+def test_countdown_fits_the_pc_from_the_start():
+    """It counted with the speed of the PC the program was made on: on a faster one it showed hours too many until every stage had ended there once."""
+    for slow in (0.2, 1.0, 3.0):
+        pc = {"nets": slow, "video": slow, "ai": slow}
+        good, learned = _countdown(pc, pc)
+        assert _off(good) < 0.05, (slow, "zkouška výkonu sedí", _off(good))
+        rough, _ = _countdown(pc, {k: v * 1.6 for k, v in pc.items()})
+        assert _off(rough, 0.15) < 0.2, (slow, "zkouška výkonu přestřelila o 60 %, po chvíli práce se to srovná", _off(rough, 0.15))
+        again, _ = _countdown(pc, {k: v * 1.6 for k, v in pc.items()}, learned)
+        assert _off(again) < 0.05, (slow, "podruhé už ten počítač zná", _off(again))
+        assert all(abs(v[-1] / slow - 1) < 0.05 for v in learned.values()) and set(learned) == {"speech", "sound", "picture"}, learned
+
+
+def test_countdown_of_more_recordings_and_of_work_done_before():
+    pc = {"nets": 1.0, "video": 1.0, "ai": 1.0}
+    three, _ = _countdown(pc, pc, takes=(20.0, 45.0, 10.0), stages=("speech", "sound", "picture"))
+    assert _off(three) < 0.05, "víc záznamů za sebou"
+    ready, learned = _countdown(pc, pc, cached=("speech",))
+    assert "speech" not in learned and abs(ready[1][1] - ready[1][2]) / ready[1][2] < 0.05, ("přepis z minula: odpočet ho hned přeskočí a nic se z něj neučí", ready[:2], learned)
+
+
+def test_speeds_of_the_tests_stay_out_of_the_program():
+    assert SHARED not in jobs.SPEED_FILE.parents, jobs.SPEED_FILE
+
+
+def test_every_stage_has_its_cost():
+    """A stage the countdown does not know would count as nothing."""
+    said = set(re.findall(r'job\.progress\("(\w+)"', Path(pipeline.__file__).read_text(encoding="utf-8")))
+    assert {"speech", "layout", "texts", "render_preview", "chapters"} <= said and said - {"fetch", "pairs"} <= set(jobs.COST), said - set(jobs.COST)
+
+
+def test_a_finished_job_says_how_good_its_countdown_was():
+    """The only way to learn how it does on somebody else's PC: he sends the line from the log."""
+    def work(p, job):
+        job.plan([("speech", 10.0)])
+        job.progress("speech", 0.0)
+        job.began -= 1200                                               # as if it had worked for twenty minutes
+        job.guess = 900.0
+    p = Project.create("Test odpočtu")
+    with mock.patch.object(jobs, "known", lambda: {"power": {"nets": 1.0}, "took": {}}):
+        jobs.run(p, "analyze", work).join(20)
+    assert p.state["status"] == "idle" and p.state["progress"]["until"] - time.time() > 60, p.state.get("error") or p.state["progress"]
+    assert p.state["log"][-1]["msg"] == "Trvalo to 20 min, odpočet na začátku ukazoval 15 min.", p.state["log"]

@@ -388,7 +388,7 @@ def test_unclear_places_are_heard_again():
             assert " ".join(w["w"] for w in got) == want and [w["s"] for w in got] == sorted(w["s"] for w in got), (lang, n, got)
         assert asked == ["large-v3-turbo"] * 3
         with tempfile.TemporaryDirectory() as d, mock.patch.object(speech, "_model", model("en", 5)), mock.patch.object(speech.ff, "cached", lambda p, name: Path(d, name)), \
-                mock.patch.object(speech.ff, "probe", lambda p: {"duration": 20.0, "audio_streams": 1}), mock.patch.object(speech.ff, "envelope", lambda p: []), mock.patch.object(speech, "voice_track", lambda p: 0):
+                mock.patch.object(speech.ff, "probe", lambda p: {"duration": 20.0, "audio_streams": 1}), mock.patch.object(speech.ff, "envelope", lambda p: []), mock.patch.object(speech, "voice_tracks", lambda p: [0]):
             Path(d, "asr_v3_sk.json").write_text(json.dumps({"language": "sk", "langs": {"sk": 3}, "words": words()}), "utf-8")        # made by an older version
             for _ in range(2):
                 assert len(speech.transcribe("x", {"language": "sk"}, lambda f, m="": None, lambda m: None)["words"]) == 7

@@ -20,7 +20,7 @@ HALVES = {"cam_left": ("split_v", [0, 0, 0.5, 1], [0.5, 0, 1, 1]), "cam_right": 
           "cam_top": ("split_h", [0, 0, 1, 0.5], [0, 0.5, 1, 1]), "cam_bottom": ("split_h", [0, 0.5, 1, 1], [0, 0, 1, 0.5]),
           "full": ("full", None, WHOLE)}
 NOT_HALVES = ("full", "corner")
-NAMES = {"full": "celá hra", "split_v": "kamera a hra vedle sebe", "split_h": "kamera a hra nad sebou", "corner": "kamera v rohu"}
+NAMES = {"full": "celá hra", "split_v": "kamera a hra vedle sebe", "split_h": "kamera a hra nad sebou", "corner": "kamera v rohu", "own": "kamera ve vlastním souboru"}
 
 
 # ---------------------------------------------------------------- where the camera is
@@ -101,10 +101,23 @@ def view(path, box, t, w, h):
     return np.frombuffer(p.stdout, np.uint8).reshape(h, w, 3) if len(p.stdout) == w * h * 3 else None
 
 
+def camera(take, a, b=None):
+    """(file, its part with his camera, the time in it) at the time a of the recording. The camera is a part of the recording, or a file of its own that was
+    started at another moment: None where it does not show all of a–b."""
+    lay = take.get("layout") or {}
+    if lay.get("type") != "own":
+        return (take["path"], lay["cam"], a) if lay.get("cam") else None
+    for c in take.get("cams") or []:
+        at, end = (c["shift"] + c["rate"] * t for t in (a, a if b is None else b))
+        if at >= 0 and end <= c["duration"]:
+            return c["path"], WHOLE, round(at, 3)
+    return None
+
+
 def face(take, t):
     """The middle of his face in the camera picture at time t (shares of it); None when it cannot be seen."""
-    cam = (take.get("layout") or {}).get("cam")
-    im = view(take["path"], cam, t, 640, 360) if cam and FACES.exists() else None
+    cam = camera(take, t)
+    im = view(*cam, 640, 360) if cam and FACES.exists() else None
     if im is None:
         return None
     _, fs = faces(640, 360).detect(im)
@@ -181,9 +194,10 @@ def _part(shot, box, question):
         out.unlink(missing_ok=True)
 
 
-def layout(path, use_ai):
-    """{type: full | split_v | split_h | corner, game: box, cam: box or None, game_name}. Boxes are shares of the frame."""
-    f = ff.cached(path, "layout6.json")                     # not 4.2's layout3: there the halves could be swapped
+def layout(path, use_ai, choice="auto"):
+    """{type: full | split_v | split_h | corner | own, game: box, cam: box or None, game_name}. Boxes are shares of the frame. choice: what is known already
+    ("corner", "half": the user says so; "own": the camera is another file), only the rest is looked for."""
+    f = ff.cached(path, f"layout6{'' if choice == 'auto' else '_' + choice}.json")                     # not 4.2's layout3: there the halves could be swapped
     got = read_json(f)
     if got:
         return got
@@ -194,7 +208,10 @@ def layout(path, use_ai):
         return out
     fr, eyes = np.array(frames, np.float32), bool(use_ai and llm.eyes())
     shot = ff.frame(path, dur * 0.5, f.with_suffix(".jpg"), 640)
-    half = _border(path, dur, fr)
+    half = _border(path, dur, fr) if choice in ("auto", "half") else None
+    if choice == "half" and not half:
+        v = ff.probe(path)["video"] or {"w": 16, "h": 9}
+        half = "split_h" if v["h"] > v["w"] else "split_v", 0.5
     if half:
         kind, x = half
         a, b = ([0, 0, x, 1], [x, 0, 1, 1]) if kind == "split_v" else ([0, 0, 1, x], [0, x, 1, 1])
@@ -202,6 +219,8 @@ def layout(path, use_ai):
         ask = lambda how, box: (_faces_in(path, dur, box) if FACES.exists() else 0.0) if how == "faces" else _part(shot, box, q) if eyes else 0.0
         cam = _which(a, b, ask)
         out.update(type=kind, cam=cam, game=b if cam is a else a)
+    elif choice == "own":
+        out.update(type="own", cam=WHOLE)
     else:
         box = _corner(path, dur, fr)
         if box:
@@ -217,7 +236,7 @@ def layout(path, use_ai):
 
 def chosen(lay, choice):
     """The user's choice wins over what was found; the game's name stays."""
-    if choice not in HALVES:
+    if choice not in HALVES or lay["type"] == "own":
         return lay
     kind, cam, game = HALVES[choice]
     return dict(lay, type=kind, cam=cam, game=game)
@@ -274,7 +293,7 @@ FLAT, SHADE = 0.85, 8                          # the share of a picture in one s
 def gone(im, layout):
     """Whether both the camera and the game beside it are only one shade in this gray picture of the whole recording. A game can go black, the camera
     cannot: of 2052 looks into 142 minutes only the real hole had both over 0.62 (1.0)."""
-    if not layout.get("cam") or layout["type"] in NOT_HALVES:
+    if not layout.get("cam") or layout["type"] in (*NOT_HALVES, "own"):
         return False
     h, w = im.shape
     parts = (im[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)].astype(int) for x0, y0, x1, y1 in (layout["cam"], layout["game"]))
@@ -286,7 +305,7 @@ def holes(take, step=lambda f: None):
     were in a finished video of a customer. One look at every key frame (4 s apart as recorders make them), then exactly where one is found."""
     import av
     lay, mine, small = take.get("layout") or {}, threading.local(), (256, 144)
-    if not lay.get("cam") or lay["type"] in NOT_HALVES:
+    if not lay.get("cam") or lay["type"] in (*NOT_HALVES, "own"):
         return []
 
     def look(t):

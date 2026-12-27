@@ -744,6 +744,17 @@ def test_a_piece_without_a_picture_is_made_again():
         assert "snímky" in str(e)
 
 
+def test_the_render_says_how_much_is_ready():
+    """The countdown heard of the pieces taken from the last render only when the next one was done, and a long piece counted as much as a short one."""
+    job = lambda name, n: (fake.DIR / name, ["-f", "lavfi", "-i", f"testsrc=s=320x180:r=30:d={n // 30}", "-an", "-c:v", "libx264"], n)
+    ready, todo, said = job("piece_c.mp4", 30), [job("piece_d.mp4", 60), job("piece_e.mp4", 30)], []
+    ff.run([*ready[1], "-y", ready[0]])
+    for f, *_ in todo:
+        f.unlink(missing_ok=True)
+    render._encode([ready, *todo], lambda f, m: said.append(f), lambda *a: None, {})
+    assert said[0] == 0.25 and said[-1] == 1 and said == sorted(said), said
+
+
 def test_a_long_shot_is_divided_between_sentences():
     """The goodbye was cut to the full camera after "To" of the sentence "To je to, čo bude v ďalšej dieli": he breathed there a bit longer."""
     at = [k * 0.5 for k in range(60)]

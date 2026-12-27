@@ -96,11 +96,11 @@ def _rate(fps):
     return f"<rate><timebase>{whole}</timebase><ntsc>{'TRUE' if fps and abs(fps - whole) > 0.005 else 'FALSE'}</ntsc></rate>"
 
 
-def _channels(path):
+def _channels(path, k=0):
     import av
     try:
         with av.open(str(path)) as f:
-            return min(2, f.streams.audio[0].codec_context.channels)
+            return min(2, f.streams.audio[k].codec_context.channels)
     except (av.error.FFmpegError, IndexError):
         return 0
 
@@ -115,7 +115,8 @@ def _file(path, known):
         video = (f"<video><samplecharacteristics>{_rate(v.get('fps') or 0)}<width>{v['w']}</width><height>{v['h']}</height><pixelaspectratio>square</pixelaspectratio>"
                  "<fielddominance>none</fielddominance></samplecharacteristics></video>")
     if i["audio_streams"]:
-        sound = f"<audio><samplecharacteristics><depth>16</depth><samplerate>{SR}</samplerate></samplecharacteristics><channelcount>{_channels(path)}</channelcount></audio>"
+        sound = "".join(f"<audio><samplecharacteristics><depth>16</depth><samplerate>{SR}</samplerate></samplecharacteristics><channelcount>{_channels(path, k)}</channelcount></audio>"
+                        for k in range(i["audio_streams"]))
     fps = (v or {}).get("fps") or FPS
     if i["duration"]:
         n = f"<duration>{round(i['duration'] * fps)}</duration>"
@@ -345,7 +346,7 @@ def _tracks(tl, takes, lib, folder, native, step, units):
     louder = np.full(total + 1, boost)
     for a, b, up in lifted:
         louder += np.interp(clock, [a, a + mix.EDGE, b - mix.EDGE, b], [0, up, up, 0])
-    takes, picture, sound = {t["id"]: t for t in takes}, {k: [] for k in ("game", "under", "camera", "below", "over", "text")}, {k: [] for k in ("voice", "memes", "sfx", "music")}
+    takes, picture, sound = {t["id"]: t for t in takes}, {k: [] for k in ("game", "under", "camera", "below", "over", "text")}, {k: [] for k in ("voice", "talk", "rest", "memes", "sfx", "music")}
     font, titles, moves = render.font_of(lib), [], tl.get("moves") or {}
     texts = T.items(tl, "text")
     template = _template() if native and len(texts) <= WRITTEN else None
@@ -354,12 +355,14 @@ def _tracks(tl, takes, lib, folder, native, step, units):
         track.append({"path": str(path), "start": start, "end": start + frames, "src": src, "fx": fx, **more})
     for i, c in enumerate(tl["clips"]):
         step(0.6 + 0.2 * i / len(tl["clips"]))
-        path, n, m = c.get("path") or takes[c["take"]]["path"], c["frames"], c["motion"]
+        heard, n, m = c.get("path") or takes[c["take"]]["path"], c["frames"], c["motion"]
+        c, (path, begins, _), cam = render.sources(c, takes)
         info = ff.probe(path)
-        size, first, shot = (info["video"]["w"], info["video"]["h"]), round(c["src_in"] / c["speed"] * FPS), c.get("shot")
-        src, group, name, frozen = c["src_in"], c["id"], Path(path).name, c["kind"] == "freeze"
+        size, first, shot = (info["video"]["w"], info["video"]["h"]), round(begins / c["speed"] * FPS), c.get("shot")
+        src, group, name, frozen = begins, c["id"], Path(path).name, c["kind"] == "freeze"
+        still = lambda f, t, wide: ff.frame(f, t, folder / f"Zmrazený obraz {c['id']} {_key(ff.key(f), t)}.png", wide)
         if frozen:
-            path, src, first = ff.frame(path, c["src_in"], folder / f"Zmrazený obraz {c['id']} {_key(ff.key(path), c['src_in'])}.png", size[0]), 0.0, 0
+            path, src, first = still(path, begins, size[0]), 0.0, 0
         box = (c["cam_box"] if shot == "cam" else c["game_box"]) if shot else (0, 0, 1, 1)
         look = next(iter(m.get("focus") or []), None)
         scale, spot = _fill(size, box, m.get("base", 1.0), m.get("at") or (0.5, 0.5))
@@ -379,6 +382,11 @@ def _tracks(tl, takes, lib, folder, native, step, units):
         put(picture["game"], path, c["start"], n, src, _motion(size, keys[0][1] if keys else scale, at, spot, keys, slides) + _crop(box) + _speed(1 if frozen else c["speed"]),
             speed=1 if frozen else c["speed"], group=group, name=name, still=frozen)
         if shot == "pip":
+            if cam:                                                     # the camera is a file of its own: from here on this is about it
+                path, src, v = cam[0], cam[1], ff.probe(cam[0])["video"]
+                size, first = (v["w"], v["h"]), round(src / c["speed"] * FPS)
+                if frozen:
+                    path, src, first = still(path, src, size[0]), 0.0, 0
             nar = render._narrow(c)
             wide, high = render._fit(size[0] * (nar[2] - nar[0]), size[1] * (nar[3] - nar[1]), w=max(2, int(W * c["pip"]["cam_w"]) // 2 * 2))
             x, y = (min(max(0, int(c["pip"][a] * full)), full - side) for a, full, side in (("cam_x", W, wide), ("cam_y", H, high)))
@@ -393,9 +401,12 @@ def _tracks(tl, takes, lib, folder, native, step, units):
                 f, edge = render.shadowed(folder, 1.0, (wide, high), None, (x <= 2, y <= 2, x + wide >= W - 2, y + high >= H - 2))
                 put(picture["under"], f, c["start"], n, 0.0, _motion((wide + 2 * edge, high + 2 * edge), 1.0, where, jumps=wild), group=group, name="Stín kamery", still=True)
                 put(picture["camera"], path, c["start"], n, src, _motion(size, small, where, (mid[0] * size[0], mid[1] * size[1]), jumps=shakes) + _crop(nar) + _speed(more["speed"]), **more)
-        if info["audio_streams"] and not frozen:
+        if ff.probe(heard)["audio_streams"] and not frozen:
             db = louder[c["start"]:c["start"] + n] + c.get("gain", 0) if c["speed"] == 1 else boost - 3
-            put(sound["voice"], path, c["start"], n, src, _volume(db, first) + _speed(c["speed"]), speed=c["speed"], group=group, name=name)
+            ks, talk = ff.tracks(heard), ff.known(heard, "voices1.json", [])
+            for k in ks:                                                # the microphone, the game and the friends lie apart when they were recorded so
+                put(sound["voice" if len(ks) < 2 else "talk" if k in talk else "rest"], heard, c["start"], n, c["src_in"], _volume(db, round(c["src_in"] / c["speed"] * FPS)) + _speed(c["speed"]), speed=c["speed"], group=group,
+                    name=Path(heard).name, of=k)
     films = [(c["start"], c["start"] + c["frames"]) for c in tl["clips"] if c["kind"] == "film"]
     for i, x in enumerate(tl["items"]):
         step(0.8 + 0.2 * i / max(1, len(tl["items"])))
@@ -460,7 +471,7 @@ def _tracks(tl, takes, lib, folder, native, step, units):
 
 
 NAMES = {"game": "Hra", "under": "Stín kamery", "camera": "Kamera", "tile": "Okraje přechodů", "layer": "Přechody a otřesy", "below": "Stíny memů", "over": "Memy a obrázky", "text": "Texty",
-         "voice": "Záznam", "memes": "Zvuky memů", "sfx": "Zvuky", "music": "Hudba"}
+         "voice": "Záznam", "talk": "Hlas", "rest": "Zvuk hry", "memes": "Zvuky memů", "sfx": "Zvuky", "music": "Hudba"}
 
 
 def _numbered(names):
@@ -484,10 +495,11 @@ def project(tl, takes, lib, name, folder, step=lambda f: None, native=False, uni
         for lane in _lanes(picture[k]):
             video.append(lane)
             called.append(NAMES[k])
-    wide = {path: _channels(path) for path in {c["path"] for k in sound for c in sound[k]}}
+    wide = {who: _channels(*who) for who in {(c["path"], c.get("of", 0)) for k in sound for c in sound[k]}}
     # one track of Premiere is two here, a channel each: written as one it came without any clips; a file of one channel is only in the first
     heard = [(NAMES[k], lane) for k in sound for lane in _lanes(sound[k])]
-    audio = [[{**c, "channel": ch} for c in lane if ch <= wide[c["path"]]] for _, lane in heard for ch in (1, 2)]
+    # and a file with more tracks says which of them it is, not which channel: that is how Premiere writes it itself
+    audio = [[{**c, "channel": ch if ff.probe(c["path"])["audio_streams"] < 2 else c.get("of", 0) + 1} for c in lane if ch <= wide[c["path"], c.get("of", 0)]] for _, lane in heard for ch in (1, 2)]
     known, count, groups = {}, 0, {}
     for media, tracks in (("video", video), ("audio", audio)):
         for t, lane in enumerate(tracks, 1):
@@ -503,7 +515,7 @@ def project(tl, takes, lib, name, folder, step=lambda f: None, native=False, uni
         full = n if c.get("still") else round((ff.duration(c["path"]) or 0) / v * FPS)
         extra = f"<sourcetrack><mediatype>audio</mediatype><trackindex>{c['channel']}</trackindex></sourcetrack>" if c["media"] == "audio" else ""
         linked = groups[c["group"]]
-        return (f'<clipitem id="{c["id"]}"' + (f' premiereChannelType="{"stereo" if wide[c["path"]] > 1 else "mono"}"' if extra else "") + f'><name>{escape(c["name"])}</name><enabled>TRUE</enabled><duration>{max(full, first + n)}</duration>'
+        return (f'<clipitem id="{c["id"]}"' + (f' premiereChannelType="{"stereo" if wide[c["path"], c.get("of", 0)] > 1 else "mono"}"' if extra else "") + f'><name>{escape(c["name"])}</name><enabled>TRUE</enabled><duration>{max(full, first + n)}</duration>'
                 f'{RATE}<start>{c["start"]}</start><end>{c["end"]}</end><in>{first}</in><out>{first + n}</out>' + ('<alphatype>straight</alphatype>' if c.get("still") else "") +
                 _file(c["path"], known) + c["fx"] + extra + ("".join(linked) if len(linked) > 1 else "") + "</clipitem>")
     marks = "".join(f"<marker><comment></comment><name>{escape(title)}</name><in>{round(t * FPS)}</in><out>-1</out></marker>" for t, title in publish.chapters(tl))

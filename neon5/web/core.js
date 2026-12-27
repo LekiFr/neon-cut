@@ -56,7 +56,7 @@ export function time(t, tenths) {
   const s = tenths ? (t % 60).toFixed(1).padStart(4, "0") : String(Math.floor(t % 60)).padStart(2, "0"), m = Math.floor(t / 60);
   return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
-export const about = s => s == null ? "" : s < 60 ? "méně než minuta" : s < 5400 ? `asi ${Math.round(s / 60)} min` : `asi ${(s / 3600).toFixed(1).replace(".", ",")} h`;
+export const about = s => { const m = Math.round(s / 60); return m < 1 ? "méně než minuta" : m < 60 ? `asi ${m} min` : `asi ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
 export const many = (n, one, few, lot) => `${n} ${n === 1 ? one : n > 1 && n < 5 ? few : lot}`;
 
 // the recording as a tube, lit where it is in the video

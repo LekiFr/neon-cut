@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from . import fetch, ff, learn, settings
-from .brain import choose, genre, judge, llm, memes, pace, picture, plot, rank, scenes, sound, speech, viewer
+from .brain import choose, genre, judge, llm, memes, pace, pairs, picture, plot, rank, scenes, sound, speech, viewer
 from .cut import catalog, cutter, director, presets, edits
 from .cut import timeline as T
 from .out import check, mix, premiere, publish, render, shorts, thumbs
@@ -28,6 +28,23 @@ def footage(path):
         if i["video"] and i["duration"] > 5:
             out.append({"id": f"t{len(out):02d}", "path": str(x), "name": x.name, "duration": i["duration"]})
     return out
+
+
+def recordings(p, job, choice):
+    """What the user has chosen as recordings of the game; one with the camera in a file of its own knows it (brain/pairs.py). The two kinds may lie in a folder each."""
+    src = Path(p.state["footage"])
+    videos, folders = footage(src), []
+    if not videos:
+        folders = sorted({x.parent.name for x in src.glob("*/*") if x.suffix.lower() in VIDEO_EXT})
+        videos = [{**v, "id": f"t{i:02d}"} for i, v in enumerate(v for d in folders for v in footage(src / d))]
+    if not videos:
+        raise ValueError("Není tu žádné video, které by šlo přečíst.")
+    if choice == "own" and len(videos) < 2:
+        raise ValueError("Máš vybráno, že kamera má zvláštní soubor, ale video je tu jen jedno. Vyber složku, kde je kamera i hra.")
+    takes = p.step("pairs", [[ff.key(v["path"]) for v in videos], choice], lambda: pairs.join(videos, choice, lambda f, m: job.progress("pairs", f, m), p.log, p.dir / "zaznam"))
+    if len(folders) > 1 and len(takes) == len(videos):              # they would only play one after another
+        raise ValueError(f"Videa jsou ve víc složkách: {', '.join(folders)}. Webku a hru ze stejné chvíle jsem mezi nimi nenašel, vyber tedy přímo tu, kterou chceš sestříhat.")
+    return takes
 
 
 def _places():
@@ -64,7 +81,7 @@ def find_takes(p):
     near = lambda old: (x for n in (3, 2, 1) if n < len(old.parts) for place in _places() if (x := place.joinpath(*old.parts[-n:])).exists())
     if src and not takes and not fetch.is_url(src) and not Path(src).exists():
         p.set(footage=str(next(near(Path(src)), src)))
-    for t in takes:
+    for t in [x for take in takes for x in (take, *take.get("cams", []))]:                         # and the webcams
         old = Path(t["path"])
         if old.is_file():
             continue
@@ -142,9 +159,7 @@ def analyze(p, job):
         p.log("Stahuju záznam z odkazu.")
         got = fetch.fetch(url, p.dir / "stazeno", lambda f, m: job.progress("fetch", f, m))
         p.set(source_url=url, footage=str(got))
-    takes = footage(p.state["footage"])
-    if not takes:
-        raise ValueError("Není tu žádné video, které by šlo přečíst.")
+    takes = recordings(p, job, o["layout"])
     if o["trial_minutes"]:
         takes = _trial(p, takes, o["trial_minutes"])
     minutes = sum(t["duration"] for t in takes) / 60
@@ -154,43 +169,50 @@ def analyze(p, job):
     lost = [what for f, what in ((speech.SK / "model.bin", "přesnější přepis slovenštiny"), (picture.FACES, "hledání kamery podle obličeje"), (rank.EARS, "poznávání smíchu a křiku")) if not f.exists()]
     if lost:
         p.warn(f"Chybí modely ({', '.join(lost)}). Video se udělá i bez nich. Doplní je instalátor, když ho spustíš znovu.")
-    plan = [(k, t["duration"] / 60) for t in takes for k in ("speech", "sound", "picture")]
-    job.plan(plan + ([(k, minutes) for k in ("read", "plot", "memes")] + [("view", minutes / 5)] if use_ai else []))
+    each = lambda *stages: [(k, t["duration"] / 60) for t in takes for k in stages]
+    job.plan(each("speech", "sound", "layout", "picture", "look", "holes") + (each("read", "plot") + [("memes", minutes), ("view", minutes / 5)] if use_ai else []))
     p.log(f"{len(takes)} videí, {minutes:.0f} minut záznamu.")
     model, names = llm.model().stem if use_ai else "", genre.names({"name": p.state["name"], "takes": takes})
     units, scs, snd = [], [], {}
     for t in takes:
         i, mark = t["id"], [ff.key(t["path"]), o["language"], o["voice_isolation"], o["glossary"]]
+        n, whole = ff.probe(t["path"])["audio_streams"], ff.tracks(t["path"])
+        if n > 1:
+            p.log(f"{t['name']}: zvukových stop je {n}, " + ("ve videu zazní všechny." if len(whole) == n else f"ve videu zazní č. {' a '.join(str(k + 1) for k in whole)}, ostatní už v ní jsou."))
         job.progress("speech", 0, f"Přepisuju řeč: {t['name']}")
         words = speech.transcribe(t["path"], o, lambda f, m="": job.progress("speech", f, m), p.log)["words"]
         p.log(f"{t['name']}: {len(words)} slov.")
-        job.progress("sound", 0.2, "Poslouchám hru: výstřely, výbuchy, křik")
+        job.progress("sound", 0, "Poslouchám hru: výstřely, výbuchy, křik")
         snd[i], heard = sound.analyze(t["path"], words), None
         speech.voice(t["path"])
         speech.release()
         if use_ai and not llm.start(p.log):
             p.warn("Místní AI se nespustila – vybírám jen podle zvuku a slov.")
             use_ai = False
-        job.progress("picture", 0.0, "Kde je kamera a kde hra")
-        found = picture.game_from_talk(p.step(f"{i}/layout", [mark[0], model, "faces"], lambda: picture.layout(t["path"], use_ai)), words)
+        job.progress("layout", 0, "Kde je kamera a kde hra")
+        ask = "own" if t.get("cams") else o["layout"] if o["layout"] in ("corner", "half") else "auto"
+        found = picture.game_from_talk(p.step(f"{i}/layout", [mark[0], model, "faces", *[ask] * (ask != "auto")], lambda: picture.layout(t["path"], use_ai, ask)), words)
         t["layout"] = picture.chosen(found, o["layout"])
+        if ask == "corner" and found["type"] != "corner":
+            p.warn(f"{t['name']}: kameru v rohu obrazu jsem nenašel. Ve videu zůstane, jak je v záznamu, jen ji neukážu přes celý obraz.")
         if o["layout"] != "auto" and found["type"] not in picture.NOT_HALVES and (found["type"], found["cam"]) != (t["layout"]["type"], t["layout"]["cam"]):
             p.warn(f"{t['name']}: v nastavení máš jiné místo kamery, než vidím v obraze ({picture.NAMES[found['type']]}). Zkontroluj „Kde je v záznamu kamera“.")
         told = p.step(f"{i}/moments", [mark[0], t["layout"].get("game"), t["layout"].get("game_name"), picture.MOST], lambda: picture.moments(
-            t, lambda f: job.progress("picture", 0.1 + 0.6 * f, "Čtu, co hra píše na obrazovku")), needed=False, empty=[])
+            t, lambda f: job.progress("picture", f, "Čtu, co hra píše na obrazovku")), needed=False, empty=[])
         t["look"] = p.step(f"{i}/game", [mark[0], model, t["layout"].get("game")], lambda: genre.look(
-            t, p.dir / "screen" / i, use_ai, lambda f: job.progress("picture", 0.7 + 0.3 * f, "Jaká je to hra")), needed=False)
+            t, p.dir / "screen" / i, use_ai, lambda f: job.progress("look", f, "Jaká je to hra")), needed=False)
         said = [{"text": " ".join(w["w"] for w in words)}]
         if learn.in_use().get("lively") == "laugh" and genre.loud(genre.find(names, {}, said, False, [t["look"]]) if o["genre"] == "auto" else genre.chosen(o, {})):
-            job.progress("sound", 0.5, "Poslouchám smích a křik")
+            job.progress("look", 1, "Poslouchám smích a křik")
             heard = rank.hear(t["path"])
         t["laugh"] = heard is not None
         t["holes"] = p.step(f"{i}/holes", [mark[0], t["layout"].get("cam"), t["layout"].get("game")], lambda: picture.holes(
-            t, lambda f: job.progress("picture", 0.95, "Hledám místa, kde v záznamu chybí obraz")), needed=False, empty=[])
+            t, lambda f: job.progress("holes", f, "Hledám místa, kde v záznamu chybí obraz")), needed=False, empty=[])
         t["moments"], t["films"] = told, None                           # None: nobody looked for cutscenes
         if (genre.find(names, {}, said, False, [t["look"]]) if o["genre"] == "auto" else genre.chosen(o, {}))["id"] == "pribeh":
+            job.clock.also("films", t["duration"] / 60)                 # only now it is known that they will be looked for
             t["films"] = p.step(f"{i}/films", [mark[0], t["layout"].get("cam"), t["layout"].get("game")], lambda: picture.films(
-                t, lambda f: job.progress("picture", 0.95, "Hledám cutscény")), needed=False, empty=[])
+                t, lambda f: job.progress("films", f, "Hledám cutscény")), needed=False, empty=[])
             if t["films"]:
                 p.log(f"{t['name']}: {len(t['films'])}× cutscéna nebo rozhovor, {mmss(sum(b - a for a, b in t['films']))}. Ve videu zůstanou celé.")
         heard_at = cutter.Words([{"take": i, "words": words}], {i: speech.voice(t["path"])}).talk(i, 0, 1e9)
@@ -202,11 +224,11 @@ def analyze(p, job):
         units, scs = units + us, scs + _enliven(ss, t, o["players"])
     kind, plots, mark = None, {}, [model, [ff.key(t["path"]) for t in takes], o["language"], o["voice_isolation"], o["glossary"], len(units), sum(s["kind"] != "play" for s in scs)]
     if use_ai:
-        by, share = {u["id"]: u for u in units}, 1 / len(takes)
-        for k, t in enumerate(takes):
+        by = {u["id"]: u for u in units}
+        for t in takes:
             def read():
                 mine = [u for u in units if u["take"] == t["id"]]
-                notes = judge.read(p, t, mine, judge.language(o), lambda f, m="": job.progress("read", (k + f) * share, m))
+                notes = judge.read(p, t, mine, judge.language(o), lambda f, m="": job.progress("read", f, m))
                 return [notes, {u["id"]: got for u in mine if (got := {x: u[x] for x in ("private", "gag", "gag_why", "mention") if x in u})}]
             notes, marks = p.step(f"{t['id']}/read", mark, read, needed=False, empty=[None, {}])
             for i, got in marks.items():
@@ -214,7 +236,7 @@ def analyze(p, job):
             for s in scs:                                          # the piece's name is the scene's: chapters and the list of scenes are made of it
                 if s["take"] == t["id"] and s["units"] and notes:
                     s["title"] = notes[min(len(notes) - 1, int(s["s"] // judge.PIECE))]["title"]
-            got = notes and p.step(f"{t['id']}/plot", mark, lambda: plot.understand(t, scs, notes, lambda f, m="": job.progress("plot", (k + f) * share, m)), needed=False)
+            got = notes and p.step(f"{t['id']}/plot", mark, lambda: plot.understand(t, scs, notes, lambda f, m="": job.progress("plot", f, m)), needed=False)
             if got:
                 plots[t["id"]] = got
         job.progress("plot", 1.0, "Jaký je to druh hry")
@@ -341,7 +363,7 @@ def cut(p, job):
     st.setdefault("by_hand", {})
     watch(p, job)
     say = lambda f, m="": job.progress("cut", f, m)
-    say(0.0, "Připravuju záběry")
+    job.progress("texts", 0, "Připravuju záběry")
     style, L, takes = style_of(p, o, say), learn.in_use(), {t["id"]: t for t in st["takes"]}
     effects = o["effects"] and not style.get("plain")
     lost = find_takes(p)
@@ -356,10 +378,10 @@ def cut(p, job):
     if effects:
         try:                                                        # a word about the map → where the map is; "Dane, čau" → where he stands
             if o["local_ai"] and llm.eyes() and any(rx.search(scenes.plain(w["w"])) for rx, *_ in picture.HUD for u in maps for w in u["words"] if "hud" not in w) and llm.start(p.log):
-                say(0.05, "Kontroluju, na co ve hře ukázat")
+                job.progress("texts", 0, "Kontroluju, na co ve hře ukázat")
                 picture.look_at_hud(p, takes, maps)
             if any(t.get("players") for t in takes.values()):
-                say(0.1, "Hledám spoluhráče na obraze")
+                job.progress("texts", 0, "Hledám spoluhráče na obraze")
                 picture.look_at_people(p, takes, on)
         except InterruptedError:
             raise
@@ -369,7 +391,7 @@ def cut(p, job):
     near = effects and director.shows(style)
     if near or any(map(director.movable, takes.values())):
         try:                                                        # "mobility mínus 5" over an open inventory → a zoom to that line; the camera window goes off a menu
-            n = picture.look_at_text(takes, [u for u in on if not fortnite(u)], lambda f: say(0.1 + 0.05 * f, "Hledám na obrazovce text, o kterém je řeč"))
+            n = picture.look_at_text(takes, [u for u in on if not fortnite(u)], lambda f: job.progress("texts", f, "Hledám na obrazovce text, o kterém je řeč"))
             if n and near:
                 p.log(f"{n}× je na obrazovce text, o kterém je řeč nebo který si divák může přečíst. Vybraná místa přiblížím.")
         except InterruptedError:
@@ -390,13 +412,13 @@ def cut(p, job):
     text = rules.read_text(encoding="utf-8-sig", errors="replace") if rules and rules.is_file() else ""
     ears = {}
     if effects and style["punch_per_min"]:                          # a zoom has to have a reason: laughter and shouting are two of them
-        say(0.15, "Poslouchám smích a křik")
+        say(0, "Poslouchám smích a křik")
         try:
             ears = {i: rank.hear(t["path"]) for i, t in takes.items()}
         except Exception as e:
             p.warn(f"Smích a křik se nepovedlo poslechnout ({e}) – zoomy budou jen na zabití, smrti a rány.")
     d = director.Director(tl, st["takes"], st["units"], st["scenes"], c.words, snd, pack, style, o, L, text, ears)
-    d.run(lambda f, m="": say(0.15 + 0.85 * f, m))
+    d.run(say)
     for w in T.check(tl, st["takes"]):
         p.warn("Oprava střihu – " + w)
     p.undo.clear()
@@ -436,7 +458,7 @@ def make(p, job, preview, recut=False):
     fresh = st.get("timeline") and st.get("chosen_for") in (None, signature(p))        # None: a cut brought from version 4
     need = recut or not st.get("timeline") or not fresh and not st.get("edits")
     m = _minutes(p)
-    job.plan(([("view", 0 if st.get("watched") == signature(p) or not o["local_ai"] else m), ("cut", m)] if need else []) + [("mix", m), ("render_preview" if preview else "render", m), ("check", m)] + ([] if preview else [("thumbs", 1)]))
+    job.plan(([("view", 0 if st.get("watched") == signature(p) or not o["local_ai"] else m), ("texts", m), ("cut", m)] if need else []) + [("mix", m), ("render_preview" if preview else "render", m), ("check", m)] + ([] if preview else [("chapters", m if o["local_ai"] and llm.installed() else 0), ("thumbs", 1)]))
     if need:
         cut(p, job)
         job.clock.resize(_minutes(p), "mix", "render", "render_preview", "check")
@@ -469,7 +491,7 @@ def make(p, job, preview, recut=False):
         p.set(youtube=publish.description(st["name"], tl))
         try:
             if o["local_ai"] and llm.start(p.log):
-                job.progress("thumbs", 0, "Názvy kapitol podle toho, co hráč říká")
+                job.progress("chapters", 0, "Názvy kapitol podle toho, co hráč říká")
                 publish.name_chapters(tl, st["units"], shorts.language(o))
                 p.set(youtube=publish.description(st["name"], tl))
             thumbs.make(p, lambda f, m="": job.progress("thumbs", f, m))

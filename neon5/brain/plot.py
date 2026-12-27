@@ -33,7 +33,7 @@ def _shows(scenes, piece, what):
 
 def understand(take, scenes, diary, progress):
     """{game, players, goal, about, beats: [{role, what, scene}], diary}"""
-    progress(0.1, "Skládám děj celého záznamu")
+    progress(0, "Skládám děj celého záznamu")
     # the file's name often says which game it is; in the speech it is misheard (Sevn D´s Doj = 7 Days to Die)
     st = llm.ask(f"Soubor se záznamem: {take['name']}\nDeník celého záznamu po kouscích:\n" + "\n".join(f"[{i}] {mmss(x['a'])}: {x['what']}" for i, x in enumerate(diary)),
                  STORY, STORY_SHAPE, 700)

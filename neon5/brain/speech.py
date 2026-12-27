@@ -52,7 +52,8 @@ def voice(path, now=True):
     """[[from, to], …] where somebody is heard, whether the transcript knows the words or not; None for a file without sound.
     now=False: only what is known already. In a finished Fortnite video words were cut in half: the transcript had missed them or timed
     them wrong. It listens 8 s at a time (15 s of work for an hour): over minutes it gets used to the game and missed one word in six."""
-    f = ff.cached(path, "voice2.json")
+    tracks = voice_tracks(path) if now else ff.known(path, "voices1.json", [0])
+    f = ff.cached(path, f"voice2{_mark(tracks)}.json")
     got = read_json(f)
     if got is not None or not now:
         return got
@@ -60,10 +61,10 @@ def voice(path, now=True):
     info, ear, out = ff.probe(path), get_vad_model(), []
     if not info["audio_streams"]:
         return None
-    track, frame, piece, window = voice_track(path), 512, 9375, 250                   # 32 ms, 5 minutes, 8 s
+    frame, piece, window = 512, 9375, 250                                             # 32 ms, 5 minutes, 8 s
     with ThreadPoolExecutor(4) as ex:
         for k in range(int(info["duration"] * SR / frame / piece) + 1):
-            x = ff.audio(path, SR, k * piece * frame / SR, (piece + window) * frame / SR, stream=track)
+            x = ff.audio(path, SR, k * piece * frame / SR, (piece + window) * frame / SR, only=tracks)
             n = len(x) // frame
             p, starts = np.zeros(n, np.float32), range(0, n, window // 2)
             for a, y in zip(starts, ex.map(lambda a: np.asarray(ear(x[a * frame:min(n, a + window) * frame])).ravel(), starts)):
@@ -83,13 +84,26 @@ def voice(path, now=True):
     return got
 
 
-def voice_track(path):
-    """OBS can record the microphone on its own track: the one with the most speech."""
-    info = ff.probe(path)
-    if info["audio_streams"] < 2:
-        return 0
-    n = min(240.0, info["duration"])
-    return max(range(info["audio_streams"]), key=lambda k: (_talk_seconds(ff.audio(path, start=0, dur=n, stream=k)), -k))
+def voice_tracks(path):
+    """The sound tracks where people talk: OBS can record the microphone on one and the friends on another. The track of everything only when they
+    are not to be had apart: the game under the words makes the transcript worse."""
+    n = ff.probe(path)["audio_streams"]
+    if n < 2:
+        return [0]
+    got = ff.known(path, "voices1.json")
+    if not got:
+        x = np.ascontiguousarray(ff.taste(path, SR, 12, 20.0))
+        talk, has = [_talk_seconds(y) for y in x], ff.inside(x)
+        best = max(range(n), key=lambda k: (talk[k], -k))
+        got = [k for k in range(n) if not has[k] and talk[k] >= max(3.0, 0.15 * talk[best])]
+        if not got or _talk_seconds(x[got].sum(0)) < 0.9 * talk[best]:                 # somebody is heard only in the track of everything
+            got = [best]
+        write_json(ff.cached(path, "voices1.json"), got)
+    return got
+
+
+def _mark(tracks):
+    return ff.mark(tracks) if len(tracks) > 1 else ""                # one track, whichever it is, had no mark before there could be more
 
 
 def can_isolate():
@@ -177,7 +191,7 @@ def _again(path, words, track, progress=lambda f, m="": None):
     long = sorted((w for w in words if w["e"] - w["s"] > STRETCHED), key=lambda w: w["s"] - w["e"])[:PLACES]
     for k, w in enumerate(long, 1):
         progress(1.0, f"Znovu poslouchám nejasná místa: {k} z {len(long)}")                            # Stop works here too
-        x = ff.audio(path, SR, w["s"], w["e"] - w["s"], stream=track)
+        x = ff.audio(path, SR, w["s"], w["e"] - w["s"], only=track)
         segs, info = _model("large-v3-turbo").transcribe(x, beam_size=5, word_timestamps=True, condition_on_previous_text=False, no_speech_threshold=0.55)
         if info.language not in KNOWN or info.language_probability < 0.5:
             continue
@@ -192,7 +206,8 @@ def _again(path, words, track, progress=lambda f, m="": None):
 def transcribe(path, opts, progress, log):
     """{"language", "langs", "words": [{w, s, e, p, l}]}. The block being read is stored: Stop costs at most 5 minutes of footage."""
     lang, deep = opts["language"], bool(opts.get("voice_isolation")) and can_isolate()
-    f = ff.cached(path, f"asr_v3_{lang}{'_voice' if deep else ''}.json")
+    track = voice_tracks(path)
+    f = ff.cached(path, f"asr_v3_{lang}{'_voice' if deep else ''}{_mark(track)}.json")
     got = read_json(f)
     if got and got.get("again"):
         return dict(got, words=fix(got["words"], opts.get("glossary")))
@@ -204,16 +219,16 @@ def transcribe(path, opts, progress, log):
     if done["t"] and not got:
         log(f"Přepis naváže od {done['t'] / 60:.0f}. minuty.")
     progress(done["t"] / dur, "Načítám model přepisu")
-    track, env = voice_track(path), ff.envelope(path)
-    if track:
-        log(f"Hlas je na samostatné zvukové stopě č. {track + 1} – přepisuji ji.")
+    env = ff.envelope(path)
+    if track != [0]:
+        log(f"Hlas je na zvukové stopě č. {' a '.join(str(k + 1) for k in track)}, přepisuju z ní.")
     last = max(done["langs"], key=done["langs"].get, default=None)
     while done["t"] < dur - 0.2:
         a, b = done["t"], min(dur, done["t"] + 300)
         if b < dur:                                       # blocks end in the quietest place: no word is cut in half
             i = int((b - 20) * 100)
             b = (i + int(np.argmin(env[i:int(b * 100)]))) / 100 if i < len(env) else b
-        x = ff.audio(path, SR, a, b - a, stream=track)
+        x = ff.audio(path, SR, a, b - a, only=track)
         if len(x) > SR:
             if deep:
                 progress(a / dur, "Odděluji hlas od hry")

@@ -66,6 +66,9 @@ function frame() {
   jobBar();
 }
 
+const timeLeft = () => S?.progress?.until ? `zbývá ${about(Math.max(0, S.progress.until - Date.now() / 1000))}` : "";
+setInterval(() => { const el = $("#left"); if (el) el.textContent = timeLeft(); }, 2000);        // the countdown goes on between two reports
+
 function jobBar() {
   const el = $("#job"), pr = S?.progress || {};
   el.hidden = !S || !(running() || S.status === "error" || S.status === "stopped");
@@ -75,7 +78,7 @@ function jobBar() {
   const more = h("button", { class: "quiet", "aria-expanded": String(logOpen), onclick: () => { logOpen = !logOpen; jobBar(); } }, logOpen ? "Skrýt průběh" : "Průběh");
   if (running()) {
     el.replaceChildren(h("div", { class: "row" }, h("b", {}, DOING[pr.what] || "Pracuju"), h("span", { class: "soft grow cut-text" }, pr.msg || ""),
-      h("span", { class: "num" }, pr.eta ? `zbývá ${about(pr.eta)}` : ""), more, h("button", { onclick: act(async () => { await api(`p/${S.id}/stop`, {}); toast("Zastavuju, hotové kroky zůstanou."); }) }, "Zastavit")),
+      h("span", { class: "num", id: "left" }, timeLeft()), more, h("button", { onclick: act(async () => { await api(`p/${S.id}/stop`, {}); toast("Zastavuju, hotové kroky zůstanou."); }) }, "Zastavit")),
       h("div", { class: "line", role: "progressbar", "aria-valuenow": Math.round(100 * (pr.frac || 0)) }, h("i", { style: { transform: `scaleX(${pr.frac || 0})` } })), log || "");
   } else {
     el.replaceChildren(h("div", { class: "row" }, h("b", {}, S.status === "error" ? "Nepovedlo se to" : "Zastaveno"), h("span", { class: "soft grow" }, S.status === "error" ? S.error : "Hotové kroky zůstaly uložené, příště se naváže."),
@@ -165,9 +168,9 @@ function footage(box) {
   const o = { ...S.opts }, set = k => v => { o[k] = v; }, file = h("input", { value: S.source_url || S.footage || "", "aria-label": "Záznam", placeholder: "Soubor, složka s videi, nebo odkaz" });
   const pack = h("input", { value: S.assets_dir || sys?.pack || "", placeholder: "Složka se zvuky, hudbou, memy, fonty a presety pro Premiere", "aria-label": "Asset pack" });
   const into = (el, kind) => act(async () => { const { paths } = await api("pick", { kind }); if (paths[0]) el.value = paths[0]; });
-  const looks = h("div");
+  const looks = h("div"), cam = h("div");
   const words = h("textarea", { rows: 5, "aria-label": "Slovníček", placeholder: "wrench = vreňč*, vrench", oninput: e => { o.glossary = e.target.value; } });
-  const drawLooks = () => { words.value = o.glossary || ""; looks.replaceChildren(styles(o, () => drawLooks())); };
+  const drawLooks = () => { words.value = o.glossary || ""; cam.replaceChildren(whereCam(o)); looks.replaceChildren(styles(o, () => drawLooks())); };
   drawLooks();
   const start = act(async () => {
     if (S.scenes?.length && !await ask("Projít záznam znovu?", "Výběr scén i střih se udělají znovu. Přepis a další hotové kroky se použijí, pokud se záznam nezměnil.", "Projít znovu")) return;
@@ -176,6 +179,7 @@ function footage(box) {
   box.append(h("h1", {}, "Co a jak sestříhat"), h("div", { class: "two" },
     h("div", { class: "stack", style: { gap: "22px" } },
       h("div", { class: "panel" }, field("Záznam", h("div", { class: "row" }, file, h("button", { onclick: into(file, "file") }, "Soubor"), h("button", { onclick: into(file, "folder") }, "Složka"))),
+        cam,
         field("Asset pack (nepovinné)", h("div", { class: "row" }, pack, h("button", { onclick: into(pack, "folder") }, "Složka"))),
         h("div", { class: "row wrap", style: { gap: "22px" } }, field("Řeč", seg([["cs", "Čeština"], ["sk", "Slovenština"], ["en", "Angličtina"], ["auto", "Poznat"]], o.language, set("language"), "Řeč v záznamu")),
           field("Délka videa", seg([[0, "Podle záznamu"], [10, "10 min"], [20, "20 min"], [30, "30 min"]], o.target_minutes, set("target_minutes"), "Délka videa"))),
@@ -184,7 +188,6 @@ function footage(box) {
         check("Použít místní AI", sys && !sys.ai ? "Model AI v počítači není, vybírá se jen podle zvuku a slov." : "Chápe děj a vtipy. Běží v tvém počítači, nic neposílá ven.", o.local_ai, set("local_ai")),
         sys?.isolation ? check("Oddělit hlas od hry před přepisem", "Pomůže u hlasité hry, ale trvá to mnohem déle.", o.voice_isolation, set("voice_isolation")) : "",
         h("details", {}, h("summary", {}, "Slovníček jmen, hlášek a herních slov"), h("div", { class: "stack" }, h("p", { class: "soft small" }, "Na každý řádek jedno slovo: správně = jak ho přepis komolí, víc tvarů odděl čárkou. Hvězdička znamená libovolnou koncovku. Opraví se až po přepisu."), words)),
-        field("Kde je v záznamu kamera", select([["auto", "Poznat sám"], ["full", "Kamera tam není"], ["cam_left", "Levá půlka"], ["cam_right", "Pravá půlka"], ["cam_top", "Horní půlka"], ["cam_bottom", "Dolní půlka"]], o.layout, set("layout"))),
         h("details", {}, h("summary", {}, "Převzít tempo z cizích videí"), h("div", { class: "stack" }, h("p", { class: "soft small" }, "Vlož až tři odkazy na YouTube. Změřím, jak často stříhají a přibližují, obsah nekopíruju."),
           [0, 1, 2].map(i => h("input", { value: o.refs[i] || "", placeholder: "https://www.youtube.com/…", "aria-label": `Vzorové video ${i + 1}`, onchange: e => { o.refs = o.refs.map((x, k) => k === i ? e.target.value.trim() : x); } })),
           seg([["niche", "Jednotlivá videa"], ["creator", "Celý kanál"]], o.ref_mode, set("ref_mode"), "Co je v odkazu"))))),
@@ -222,13 +225,26 @@ function lookPanel(changed) {
   return box;
 }
 
+// where his camera is: found by itself, or one word from the user; which half it is on is asked only when it is on one
+const SIDES = [["half", "Poznat"], ["cam_left", "Vlevo"], ["cam_right", "Vpravo"], ["cam_top", "Nahoře"], ["cam_bottom", "Dole"]];
+const CAMERA = { auto: "Program sám pozná, jestli tam kamera je a kde.", full: "V záznamu je jen hra. Webka ve vlastním souboru se nepoužije.", corner: "Kamera a hra jsou v jednom záznamu ve Full HD, kamera je rovnou v obraze.",
+  half: "Jeden záznam dvakrát širší než Full HD: na jedné půlce kamera, na druhé hra.", own: "Kamera je jeden záznam a hra druhý. Vyber složku, kde jsou, klidně každý ve své podsložce. Srovnají se samy podle zvuku." };
+function whereCam(o) {
+  const box = h("div", { class: "stack", style: { gap: "8px" } }), kind = () => SIDES.some(([k]) => k === o.layout) ? "half" : o.layout;
+  const pick = v => { o.layout = v; draw(); };
+  const draw = () => box.replaceChildren(field("Kamera", seg([["auto", "Poznat sám"], ["full", "Bez kamery"], ["corner", "V rohu"], ["half", "Vedle hry"], ["own", "Zvlášť"]], kind(), pick, "Kde je v záznamu kamera")),
+    kind() === "half" ? field("Na které půlce", seg(SIDES, o.layout, pick, "Na které půlce je kamera")) : "", h("p", { class: "soft small" }, CAMERA[kind()]));
+  draw();
+  return box;
+}
+
 const ownCam = t => t.layout?.cam && t.layout.type !== "corner";     // a camera of its own, not a part of the game's picture
 
 function camera(o, save) {
   const t = S.takes.find(ownCam), c = t.layout.cam, [x0, y0, x1, y1] = t.layout.game, src = `/frame/${S.id}/${t.id}/${Math.round(t.duration * .4)}?big=1`, pic = new Image(), win = h("div", {}, h("i")),
     box = h("div", { class: "cam", style: { backgroundImage: `url(${src})`, backgroundSize: `${100 / (x1 - x0)}% ${100 / (y1 - y0)}%`, backgroundPosition: `${x1 - x0 < 1 ? x0 / (1 - x1 + x0) * 100 : 0}% ${y1 - y0 < 1 ? y0 / (1 - y1 + y0) * 100 : 0}%` } }, win);
-  let ratio = (c[3] - c[1]) / (c[2] - c[0]);
-  pic.onload = () => { ratio *= pic.naturalHeight / pic.naturalWidth * 16 / 9; draw(); };      // the camera and the game may stand side by side in one wide picture
+  let ratio = (c[3] - c[1]) / (c[2] - c[0]) * (t.cams ? t.cams[0].h / t.cams[0].w * 16 / 9 : 1);
+  pic.onload = () => { if (!t.cams) ratio *= pic.naturalHeight / pic.naturalWidth * 16 / 9; draw(); };      // the camera and the game may stand side by side in one wide picture
   pic.src = src;
   // the window is a little narrower than the camera (conf.cam_sides on both sides), at the edge of the picture it stays there: the same as director.window
   const off = () => 2 * conf.cam_sides * o.cam_w;

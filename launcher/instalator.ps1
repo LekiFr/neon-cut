@@ -1,7 +1,7 @@
 ﻿# © 2026 LekiFr – NEON CUT. Všechna práva vyhrazena. Viz LICENSE.
 # Sestaví "NEON CUT Setup <verze>.exe" do složky export\instalator:
 #   kód aplikace z posledního commitu (ne rozpracované změny), spouštěč z pracovní složky + vlastní Python 3.12 s knihovnami + NEON CUT.exe.
-# Použití (z kořene projektu):  powershell -ExecutionPolicy Bypass -File launcher\instalator.ps1 -Iscc "C:\...\ISCC.exe" -Verze 5.1
+# Použití (z kořene projektu):  powershell -ExecutionPolicy Bypass -File launcher\instalator.ps1 -Iscc "C:\...\ISCC.exe" -Verze 5.2
 param(
     [Parameter(Mandatory = $true)][string]$Iscc,
     [Parameter(Mandatory = $true)][string]$Verze,

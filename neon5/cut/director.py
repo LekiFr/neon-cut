@@ -90,7 +90,7 @@ def movable(take):
 def aside(o, take, us):
     """[x, y] of the camera window while these sentences are said: the corner with the least writing. None when it stands on nothing he
     speaks of (picture.mentioned) or there is no free corner."""
-    (x0, y0, x1, y1), v, w = take["layout"]["cam"], ff.probe(take["path"])["video"] or {"w": 16, "h": 9}, o["cam_w"]
+    (x0, y0, x1, y1), v, w = take["layout"]["cam"], (take.get("cams") or [ff.probe(take["path"])["video"]])[0] or {"w": 16, "h": 9}, o["cam_w"]
     x, y, h = o["cam_x"], o["cam_y"], w * (y1 - y0) * v["h"] / ((x1 - x0) * (1 - 2 * o["sides"]) * v["w"]) * W / H
     on = lambda a, c: any(a < b[2] and b[0] - ICON < a + w and c < b[3] and b[1] < c + h for u in us for b in u["named"])
     writing = lambda at: sum((r >> round(at[0] * 32) & (1 << round(w * 32)) - 1).bit_count() for u in us for r in u["taken"][round(at[1] * 18):round((at[1] + h) * 18)])
@@ -573,7 +573,7 @@ class Director:
             near = c.get("shot") == "look"
             if near:
                 c["shot"] = None
-            if not lay.get("cam") or c["kind"] == "card":
+            if not lay.get("cam") or c["kind"] == "card" or not picture.camera(self.takes[c["take"]], c["src_in"], c["src_out"]):
                 continue
             grown, big = c.get("shot") == "big", c.get("shot") == "cam" or c["id"] in there
             c["cam_box"], c["game_box"] = lay["cam"], lay["game"]

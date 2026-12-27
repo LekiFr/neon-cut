@@ -15,7 +15,7 @@ def level(env):
 
 def analyze(path, words):
     """{hits: [[t, strength]], action: [[a, b, weight]], excite: 10 values a second (0 = the player's normal voice)}."""
-    f = ff.cached(path, "sound2.json")
+    f = ff.cached(path, f"sound2{ff.mark(ff.tracks(path))}.json")
     got = read_json(f)
     if got:
         return got

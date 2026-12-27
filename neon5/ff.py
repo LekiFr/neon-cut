@@ -80,11 +80,79 @@ def duration(path):
         return None
 
 
-def audio(path, sr=16000, start=None, dur=None, ch=1, af=None, stream=0):
-    """float32 samples; (n, ch) when ch > 1. An unreadable or silent file gives an empty array."""
+def known(path, name, else_=None):
+    """What is remembered about a file under this name."""
+    return read_json(cached(path, name)) or else_
+
+
+def taste(path, sr, places, length):
+    """(tracks, samples): a little of every sound track, the same moments from all over the recording."""
+    info, out = probe(path), []
+    n = info["audio_streams"]
+    graph = "".join(f"[0:a:{k}]aresample={sr},aformat=sample_fmts=flt:channel_layouts=mono[a{k}];" for k in range(n)) + "".join(f"[a{k}]" for k in range(n)) + f"amerge=inputs={n}[a]"
+    for t in np.linspace(0, max(0.0, info["duration"] - length), places):
+        x = np.frombuffer(run(["-ss", f"{t:.2f}", "-t", length, "-i", path, "-filter_complex", graph, "-map", "[a]", "-f", "f32le", "-"], check=False).stdout, np.float32)
+        out.append(x[:len(x) // n * n].reshape(-1, n))
+    return np.concatenate(out).T
+
+
+def inside(x):
+    """[{…}]: which other tracks each of them has in itself. A mix is its parts added together, so they are looked for all at once; the
+    microphone is the mix without the game, but nobody is taken away in a real mix."""
+    x = np.diff(x.astype(float))                                    # the low tones alone would look alike in anything
+    n, power = x.shape[1], (x * x).mean(1)
+    g, out = x @ x.T, [set() for _ in x]
+    for i in range(len(x)):
+        o = [j for j in range(len(x)) if j != i and power[j] > 1e-9]
+        if not o or power[i] <= 1e-9:
+            continue
+        back = np.linalg.pinv(g[np.ix_(o, o)], 1e-9)
+        a = back @ g[o, i]
+        off = np.sqrt(np.maximum(max(0.0, g[i, i] - a @ g[o, i]) / (n / 50) * np.diag(back), 0))            # how wrong each share may be: 50 samples of a voice tell as much as one
+        sure = np.abs(a) > 5 * off
+        if not (sure & (a < -0.3)).any():
+            out[i] = {j for j, share, s in zip(o, a, sure) if s and 0.5 <= share <= 2 and power[j] <= 1.1 * power[i]}
+    return out
+
+
+def tracks(path):
+    """The sound tracks that together are all there is to hear. OBS writes the microphone, the game and the friends each on a track of its own, often
+    beside one where all of them are: what is in another track already is left out, else it would be heard twice. An editor's video had only his voice."""
+    if probe(path)["audio_streams"] < 2:
+        return [0]
+    got = known(path, "tracks1.json")
+    if not got:
+        has, todo, got = inside(taste(path, 8000, 24, 5.0)), set(range(probe(path)["audio_streams"])), []
+        while todo:
+            i = max(todo, key=lambda i: (len(has[i] & todo), -i))
+            got.append(i)
+            todo -= {i} | has[i]
+        write_json(cached(path, "tracks1.json"), sorted(got))
+    return sorted(got)
+
+
+def heard(path, i=0, only=None):
+    """How a filter chain with the whole sound of input i begins."""
+    ks = only or tracks(path)
+    return "".join(f"[{i}:a:{k}]" for k in ks) + (f"amix=inputs={len(ks)}:normalize=0," if len(ks) > 1 else "")
+
+
+def sound_args(path, af=None, only=None):
+    """What to give ffmpeg to get the whole sound of its first input, or only these tracks of it."""
+    ks = only or tracks(path)
+    return ["-map", f"0:a:{ks[0]}?", *(["-af", af] if af else [])] if len(ks) == 1 else ["-filter_complex", f"{heard(path, 0, ks)}{af or 'anull'}[a]", "-map", "[a]"]
+
+
+def mark(ks):
+    """A part of the name of what is remembered about a sound, when it is not just the first track."""
+    return "" if list(ks) == [0] else "_" + "-".join(map(str, ks))
+
+
+def audio(path, sr=16000, start=None, dur=None, ch=1, af=None, only=None):
+    """float32 samples; (n, ch) when ch > 1. An unreadable or silent file gives an empty array. only: these tracks, else all that is heard."""
     a = ["-ss", f"{max(0.0, start):.3f}"] if start is not None else []
     a += ["-t", f"{max(0.01, dur):.3f}"] if dur is not None else []
-    a += ["-i", path, "-map", f"0:a:{stream}?", "-vn", *(["-af", af] if af else []), "-ac", ch, "-ar", sr, "-f", "f32le", "-"]
+    a += ["-i", path, *sound_args(path, af, only), "-vn", "-ac", ch, "-ar", sr, "-f", "f32le", "-"]
     x = np.frombuffer(run(a, check=False).stdout, np.float32)
     return x[:len(x) // ch * ch].reshape(-1, ch).copy() if ch > 1 else x.copy()
 
@@ -106,14 +174,22 @@ def times(path):
 
 class Track:
     """The sound of one recording that stays open: ffmpeg opens a 50 GB file for half a second to a second and a half, and a cut has 260 shots."""
-    def __init__(self, path, sr):
+    def __init__(self, path, sr, k=None):
         import av
+        first, *more = tracks(path) if k is None else [k]
         self.file, self.sr = av.open(str(path)), sr
-        self.stream = next(iter(self.file.streams.audio), None)
-        self.zero = (self.file.start_time or 0) / 1e6
+        self.stream = next(iter(self.file.streams.audio[first:]), None)
+        self.zero, self.others = (self.file.start_time or 0) / 1e6, [Track(path, sr, m) for m in more]
 
     def read(self, a, dur):
         """float32 (n, 2), the same samples as audio(path, sr, a, dur, 2)"""
+        x = self._read(a, dur)
+        for y in (t.read(a, dur) for t in self.others):
+            x, y = (x, y) if len(x) >= len(y) else (y, x)
+            x[:len(y)] += y
+        return x
+
+    def _read(self, a, dur):
         import av
         n, got, first = round(dur * self.sr), [], None
         if not self.stream:
@@ -139,7 +215,7 @@ class Track:
 
 def envelope(path):
     """Loudness in dBFS, 100 values a second, read in 5-minute pieces (a 5 h stream fits in RAM)."""
-    f = cached(path, "env0.npy")
+    f = cached(path, f"env0{mark(tracks(path))}.npy")
     if f.exists():
         return np.load(f)
     info = probe(path)

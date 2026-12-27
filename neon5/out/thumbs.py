@@ -187,6 +187,12 @@ def _shadow(img, alpha, soft, by=(0, 0)):
     img.alpha_composite(dark, by)
 
 
+def _players(take, times):
+    """The pictures of a camera that is a file of its own at these times of the recording."""
+    at = [c for t in times if (c := picture.camera(take, t))]
+    return [im for f in dict.fromkeys(c[0] for c in at) for _, im in _pictures(f, [c[2] for c in at if c[0] == f])]
+
+
 def make_one(take, t, words, out, side, views=()):
     """views: other times of the same moment the picture of the game may come from. side: where the let's player stands."""
     lay = take.get("layout") or {}
@@ -214,7 +220,7 @@ def make_one(take, t, words, out, side, views=()):
     who = None
     if cam:
         try:
-            who = _person(max((_box(im, cam) for _, im in shots), key=lambda im: _face(im)[:2]))
+            who = _person(max(_players(take, [x for x, _ in shots]) if lay["type"] == "own" else (_box(im, cam) for _, im in shots), key=lambda im: _face(im)[:2]))
         except Exception:                                           # the picture works without the face too
             who = None
     x0, x1 = 48, W - 48
@@ -244,10 +250,11 @@ def make(p, progress, n=3, other=False):
     used, seen = [s for s in st["scenes"] if s["selected"]], (st.get("thumbs_seen") or []) if other else []
     if not shorts.candidates(used, st["units"], n, seen):            # he has seen them all: from the start
         seen = []
-    moments, out = shorts.best(p, n, lambda f, m: progress(0.5 * f, m), used, seen), []
+    moments, out = shorts.best(p, n, lambda f, m: progress(0.4 * f, m), used, seen), []
     if len(moments) < n:                                            # the last ones he has not seen, and then from the start
         seen, moments = [], moments + shorts.candidates(used, st["units"], n - len(moments), moments)
-    for c in moments:
+    for k, c in enumerate(moments):
+        progress(0.4 + 0.15 * k / len(moments), "Vymýšlím nápisy")
         text = " ".join(by[i]["text"] for i in c["units"])[:900]
         said = ""
         if o["local_ai"] and llm.start(p.log):
@@ -255,13 +262,13 @@ def make(p, progress, n=3, other=False):
         c["words"] = " ".join((said or c["title"] or "TOHLE SE STALO").replace('"', "").split()[:4])
     llm.stop()
     if any((takes[c["take"]].get("layout") or {}).get("cam") for c in moments):
-        progress(0.5, "Připravuju vyříznutí postavy")
+        progress(0.55, "Připravuju vyříznutí postavy")
         try:
             _scissors()
         except Exception:
             p.warn("Náhledovky jsou bez postavy z kamery: chybí model, který ji vyřízne, a nejde stáhnout (176 MB, jen poprvé). Připoj se k internetu a dej „Udělat jiné“.")
     for k, c in enumerate(moments, 1):
-        progress(0.5 + 0.5 * (k - 1) / len(moments), f"Náhledovka {k} z {len(moments)}: {c['words']}")
+        progress(0.55 + 0.45 * (k - 1) / len(moments), f"Náhledovka {k} z {len(moments)}: {c['words']}")
         u = by.get(c["punch"]) or by[c["units"][len(c["units"]) // 2]]
         near = [x for x in st["units"] if x["take"] == c["take"] and by[c["units"][0]]["s"] - 15 <= x["s"] <= by[c["units"][-1]]["s"] and not x.get("menu")]
         views = [(x["s"] + x["e"]) / 2 for x in near[::max(1, len(near) // 10 + (len(near) % 10 > 0))]]

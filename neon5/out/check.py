@@ -54,6 +54,7 @@ def check(out, tl, takes, folder, preview, progress=lambda f, m="": None):
     """{duration, w, h, lufs, problems: [{t, what}]}"""
     folder, problems, by = Path(folder), [], {t["id"]: t for t in takes}
     folder.mkdir(parents=True, exist_ok=True)
+    progress(0, "Měřím hlasitost")
     for f in folder.glob("*.jpg"):                              # frames of an older render must never be judged again
         f.unlink()
     info, want = ff.probe(out), T.seconds(tl)
